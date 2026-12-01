@@ -103,7 +103,8 @@ export default function BulkImport({ envId, entity, onClose, onDone }) {
   const missingRequired = sheet ? schema.fields.filter((f) => f.required && !sheet.mapping[f.name]) : [];
   const shown = result || check;
   const faulty = shown ? shown.results.filter((r) => r.status === 'rejected') : [];
-  const valid = shown ? shown.results.length - faulty.length : 0;
+  // Large batches return only the rejected rows, so count from the summary.
+  const valid = shown ? shown.summary.total - shown.summary.rejected : 0;
 
   return (
     <Modal title={`Bulk import — ${schema.label}`} onClose={onClose} wide>

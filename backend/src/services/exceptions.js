@@ -1,71 +1,61 @@
 import { Exception, AppointmentType } from '../models/index.js';
-import { getTemplate } from '../templates.js';
 import { record } from './audit.js';
 import { plain } from '../utils.js';
 
 /**
- * Compares an appointment type with the environment's template standard.
- * - Same as standard (or no standard)  -> approvalStatus "Standard", open exceptions withdrawn
- * - Different from standard            -> a Pending exception is raised (once per requested value)
- * The EMR only records the deviation; approving it is a human decision
- * (made on the Exceptions page or via the API, e.g. routed by Beacon).
+ * The EMR keeps an approval queue but does not decide what is "non-standard".
+ * Whoever makes the change (a person or Beacon) raises the exception; the EMR
+ * stores it, marks the record "Pending approval" and waits for a human decision.
  */
-export async function evaluateAppointmentType(env, apptType, actor, reason) {
-  const tpl = getTemplate(env.templateId);
-  const standard = tpl?.standards?.appointmentDurations?.[apptType.category];
-  const open = await Exception.find({
-    environmentId: env._id,
-    entityType: 'appointmentType',
-    entityKey: apptType.code,
-    status: { $in: ['Pending', 'Approved'] },
-  });
 
-  const setStatus = async (s) => {
-    if (apptType.approvalStatus !== s) await AppointmentType.updateOne({ _id: apptType._id }, { approvalStatus: s });
-  };
-  const close = async (ex, status, comment) => {
+/** Records an exception. Open exceptions for the same record and field are superseded. */
+export async function raiseException(env, input, actor) {
+  const {
+    kind = 'NON_STANDARD_CONFIGURATION', entityType, entityKey, field = '', standardValue = null,
+    requestedValue = null, scope = '', reason = '', owner = '',
+  } = input;
+  const open = await Exception.find({
+    environmentId: env._id, entityType, entityKey, field, status: { $in: ['Pending', 'Approved'] },
+  });
+  for (const ex of open) {
     const before = plain(ex);
-    Object.assign(ex, { status, decidedBy: actor, decidedAt: new Date(), decisionComment: comment });
+    Object.assign(ex, { status: 'Superseded', decidedBy: actor, decidedAt: new Date(), decisionComment: 'Replaced by a newer request' });
     await ex.save();
     await record({
-      environmentId: env._id, actor, action: `exception.${status.toLowerCase()}`,
+      environmentId: env._id, actor, action: 'exception.superseded',
       entityType: 'exception', entityKey: String(ex._id), before, after: plain(ex),
     });
-  };
-
-  if (standard == null || apptType.durationMinutes === standard) {
-    for (const ex of open) await close(ex, 'Withdrawn', 'Value returned to the template standard');
-    await setStatus('Standard');
-    return null;
   }
-
-  const same = open.find((e) => e.requestedValue === apptType.durationMinutes);
-  if (same) {
-    await setStatus(same.status === 'Approved' ? 'Approved exception' : 'Pending approval');
-    return same;
-  }
-
-  for (const ex of open) await close(ex, 'Superseded', `Replaced by a new requested value (${apptType.durationMinutes})`);
-
   const ex = await Exception.create({
-    environmentId: env._id,
-    kind: 'NON_STANDARD_DURATION',
-    entityType: 'appointmentType',
-    entityKey: apptType.code,
-    field: 'durationMinutes',
-    standardValue: standard,
-    requestedValue: apptType.durationMinutes,
-    scope: apptType.locationCodes?.length ? `Locations: ${apptType.locationCodes.join(', ')}` : 'All locations',
-    reason: reason || '',
-    templateId: env.templateId,
-    raisedBy: actor,
+    environmentId: env._id, kind, entityType, entityKey, field, standardValue, requestedValue, scope, reason, owner, raisedBy: actor,
   });
-  await setStatus('Pending approval');
+  if (entityType === 'appointmentType') {
+    await AppointmentType.updateOne({ environmentId: env._id, code: entityKey }, { approvalStatus: 'Pending approval' });
+  }
   await record({
     environmentId: env._id, actor, action: 'exception.raised',
     entityType: 'exception', entityKey: String(ex._id), after: plain(ex),
   });
   return ex;
+}
+
+/**
+ * Backwards-compatible shortcut used by the appointment-type routes: when the
+ * caller sends an exceptionReason, the type is queued for approval. No reason → nothing happens.
+ */
+export async function raiseForAppointmentType(env, apptType, actor, body = {}) {
+  const reason = String(body.exceptionReason || '').trim();
+  if (!reason) return null;
+  return raiseException(env, {
+    entityType: 'appointmentType',
+    entityKey: apptType.code,
+    field: 'durationMinutes',
+    standardValue: body.standardDurationMinutes ?? null,
+    requestedValue: apptType.durationMinutes,
+    scope: apptType.locationCodes?.length ? `Locations: ${apptType.locationCodes.join(', ')}` : 'All locations',
+    reason,
+    owner: body.exceptionOwner || 'Configuration reviewer',
+  }, actor);
 }
 
 /** Applies a human decision to a pending exception. */

@@ -23,7 +23,6 @@ async function call(method, path, body) {
 const env = await call('POST', '/environments', {
   name: 'Greenfield Behavioral Health Group',
   organization: { name: 'Greenfield Behavioral Health Group', segment: 'Small group', specialty: 'Behavioral Health' },
-  templateId: 'bh-small-group',
   targetGoLive: '2027-03-15',
   description: 'Seeded from the synthetic demo pack (Case Intake, Provider Roster, Kickoff Conversation).',
 });
@@ -43,10 +42,16 @@ for (const d of [
   { code: 'GBH-EAST', name: 'Behavioral Health – East', locationCode: 'EAST', specialty: 'Behavioral Health' },
 ]) await call('POST', `${base}/departments`, d);
 
-// Kickoff: East needs a 30-minute new-patient consultation -> raises an exception (standard is 45).
+// The EMR has no specialty templates: the standard Behavioral Health types are created explicitly.
+for (const t of [
+  { code: 'BH_NEW_45', name: 'New patient consultation', category: 'NEW_PATIENT', durationMinutes: 45 },
+  { code: 'BH_FOLLOW_30', name: 'Follow-up consultation', category: 'FOLLOW_UP', durationMinutes: 30 },
+]) await call('POST', `${base}/appointment-types`, t);
+
+// Kickoff: East needs a 30-minute new-patient consultation. The caller flags it as an exception (standard is 45).
 await call('POST', `${base}/appointment-types`, {
   code: 'BH_NEW_30', name: 'New patient consultation (East, short assessment)', category: 'NEW_PATIENT',
-  durationMinutes: 30, locationCodes: ['EAST'],
+  durationMinutes: 30, locationCodes: ['EAST'], standardDurationMinutes: 45,
   exceptionReason: 'East team uses a shorter assessment pathway (kickoff conversation)',
 });
 
@@ -59,7 +64,7 @@ const providers = [
   // P1006 Morgan Blake is left out: no NPI yet, and NPI is mandatory for providers.
 ];
 for (const [providerId, name, npi, licenseExpiry, locs] of providers) {
-  await call('POST', `${base}/providers`, { providerId, name, credentialType: 'Clinician', npi, licenseExpiry, locationCodes: locs });
+  await call('POST', `${base}/providers`, { providerId, name, credentialType: 'Clinician', specialty: 'Behavioral Health', npi, licenseExpiry, locationCodes: locs });
 }
 
 for (const u of [

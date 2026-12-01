@@ -13,7 +13,8 @@ import { isValidDate, isValidTime } from '../utils.js';
  *   KEY_IMMUTABLE      an update tries to change the record ID
  *
  * Business-rule validation (future birth dates, invalid states, missing NPI,
- * expiring licenses, unapproved exceptions, provider/location fit, readiness…)
+ * expiring licenses, unapproved exceptions, provider/location fit, readiness,
+ * duplicate people, address checks, routing-number checksums, code-set checks…)
  * is intentionally NOT done here. That belongs to the orchestration layer (Beacon).
  */
 
@@ -106,6 +107,13 @@ export function prepare(entity, raw, refs, { mode = 'create', originalKey } = {}
         let list = Array.isArray(v) ? v : String(v).split(/[;,|]/);
         list = list.map((x) => String(x).trim()).filter(Boolean);
         if (fl.ref === 'locations') list = list.map((x) => refs.locationLookup.get(x.toLowerCase()) || x);
+        if (fl.values) {
+          list = list.map((x) => {
+            const match = fl.values.find((y) => y.toLowerCase() === x.toLowerCase());
+            if (!match) err(fl.name, 'INVALID_VALUE', `${fl.label}: "${x}" must be one of: ${fl.values.join(', ')}`);
+            return match || x;
+          });
+        }
         data[fl.name] = [...new Set(list)];
         break;
       }

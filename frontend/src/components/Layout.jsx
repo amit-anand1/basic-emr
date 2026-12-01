@@ -33,10 +33,10 @@ const NAV = [
   ['', 'Overview'],
   ['config', 'Configuration'],
   ['exceptions', 'Exceptions'],
-  ['import', 'Data Import'],
+  ['import', 'Data Imports'],
   ['patients', 'Patients'],
   ['schedule', 'Schedule'],
-  ['integrations', 'Integrations'],
+  ['integrations', 'Interfaces'],
   ['audit', 'Audit Log'],
 ];
 

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { getEntity } from '../services/registry.js';
 import { loadRefs, prepare, findDependents } from '../services/integrity.js';
-import { evaluateAppointmentType } from '../services/exceptions.js';
+import { raiseForAppointmentType } from '../services/exceptions.js';
 import { record } from '../services/audit.js';
 import { ah, actorOf, plain, HttpError } from '../utils.js';
 
@@ -42,7 +42,7 @@ router.get('/:entity', ah(async (req, res) => {
   if (req.entityName === 'appointments' && (req.query.from || req.query.to)) {
     q.date = { ...(req.query.from && { $gte: req.query.from }), ...(req.query.to && { $lte: req.query.to }) };
   }
-  const limit = Math.min(Number(req.query.limit) || 2000, 10000);
+  const limit = Math.min(Number(req.query.limit) || 5000, 20000);
   const items = await def.model.find(q).sort(def.sort || { [def.key]: 1 }).limit(limit).lean();
   res.json(items);
 }));
@@ -65,7 +65,7 @@ router.post('/:entity', ah(async (req, res) => {
     environmentId: env._id, actor, action: `${def.entityType}.created`,
     entityType: def.entityType, entityKey: data[def.key], after: plain(doc),
   });
-  if (entityName === 'appointment-types') await evaluateAppointmentType(env, doc, actor, req.body.exceptionReason);
+  if (entityName === 'appointment-types') await raiseForAppointmentType(env, doc, actor, req.body || {});
   res.status(201).json(await def.model.findById(doc._id).lean());
 }));
 
@@ -88,7 +88,7 @@ router.put('/:entity/:key', ah(async (req, res) => {
     environmentId: env._id, actor, action: `${def.entityType}.updated`,
     entityType: def.entityType, entityKey: req.params.key, before, after: plain(doc),
   });
-  if (entityName === 'appointment-types') await evaluateAppointmentType(env, doc, actor, req.body.exceptionReason);
+  if (entityName === 'appointment-types') await raiseForAppointmentType(env, doc, actor, req.body || {});
   res.json(await def.model.findById(doc._id).lean());
 }));
 

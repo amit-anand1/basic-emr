@@ -5,9 +5,21 @@ import { api } from '../api.js';
 import { ErrorBox, PageHeader, StatusBadge } from '../components/ui.jsx';
 import { autoMap, readSheet } from '../importUtils.js';
 
-const IMPORTABLE = ['patients', 'appointments', 'providers', 'locations', 'departments', 'appointment-types', 'users'];
+const IMPORTABLE = ['practices', 'locations', 'departments', 'providers', 'appointment-types', 'users', 'settings', 'billing-contacts', 'payer-enrollments', 'bank-accounts', 'patients', 'insurance-policies', 'problems', 'allergies', 'medications', 'immunizations', 'lab-results', 'clinical-notes', 'appointments'];
 function guessEntity(fileName) {
   const n = fileName.toLowerCase();
+  if (n.includes('insurance')) return 'insurance-policies';
+  if (n.includes('allerg')) return 'allergies';
+  if (n.includes('medication')) return 'medications';
+  if (n.includes('immuniz')) return 'immunizations';
+  if (n.includes('lab')) return 'lab-results';
+  if (n.includes('note')) return 'clinical-notes';
+  if (n.includes('problem') || n.includes('diagnos')) return 'problems';
+  if (n.includes('payer') || n.includes('enrollment')) return 'payer-enrollments';
+  if (n.includes('bank')) return 'bank-accounts';
+  if (n.includes('contact')) return 'billing-contacts';
+  if (n.includes('setting')) return 'settings';
+  if (n.includes('practice')) return 'practices';
   if (n.includes('appointment')) return 'appointments';
   if (n.includes('demograph') || n.includes('patient')) return 'patients';
   if (n.includes('provider') || n.includes('roster')) return 'providers';
@@ -139,11 +151,11 @@ export default function DataImport() {
 
   return (
     <div>
-      <PageHeader title="Data Import" subtitle="Load a client's existing data into the configured environment. Import configuration first, then patients, then appointments." />
+      <PageHeader title="Data Imports" subtitle="Load a client's existing data into the configured environment. Import configuration first, then patients, then appointments." />
       <div className="callout">
-        This EMR checks <strong>integrity only</strong>: required fields, readable dates/times, duplicate IDs and references to
-        configuration that exists. Business rules (future birth dates, invalid states, missing NPI, unapproved exceptions…) are
-        not checked here — they belong in the validation layer before data is sent.
+        This EMR accepts its <strong>standard CSV/Excel template only</strong> and checks <strong>integrity only</strong>: required fields,
+        readable dates/times, duplicate IDs and references to records that exist. Legacy values (old department or provider names),
+        duplicate people, address and code-set checks, and other file formats (XML, SQL dumps) are handled before data is sent: XML and SQL files are converted to this template by the orchestration layer.
       </div>
       <ErrorBox error={error} />
 
@@ -214,7 +226,7 @@ export default function DataImport() {
               <p className="muted small">Not mapped: {missingRequired.map((f) => f.label).join(', ')} — rows will be rejected as REQUIRED.</p>
             )}
             <div className="row">
-              <button className="btn" disabled={busy || !selected.length} onClick={() => run(true)}>Dry run (check only)</button>
+              <button className="btn" disabled={busy || !selected.length} onClick={() => run(true)}>Test import (no records saved)</button>
               <button className="btn primary" disabled={busy || !selected.length} onClick={() => run(false)}>
                 {busy ? 'Working…' : `Load ${selected.length} row(s)`}
               </button>
@@ -233,6 +245,9 @@ export default function DataImport() {
             <span className="pill">Total {result.summary.total}</span>
             <span className="pill green">{result.dryRun ? 'Would load' : 'Loaded'} {result.dryRun ? result.summary.total - result.summary.rejected : result.summary.loaded}</span>
             <span className="pill red">Rejected {result.summary.rejected}</span>
+            {result.stats?.durationMs != null && <span className="pill">{(result.stats.durationMs / 1000).toFixed(2)} s · {result.stats.rowsPerSecond} rows/s</span>}
+            {Object.entries(result.stats?.errorsByCode || {}).map(([c, n]) => <span key={c} className="pill red">{c} {n}</span>)}
+            {result.summary.rejected > 0 && <a href={`/api/environments/${env._id}/imports/${result._id}/errors.csv`}>Download error file</a>}
             {!result.dryRun && result.entity === 'patients' && <Link to={`/env/${env._id}/patients`}>View patients →</Link>}
             {!result.dryRun && result.entity === 'appointments' && <Link to={`/env/${env._id}/schedule`}>View schedule →</Link>}
           </div>
@@ -260,9 +275,9 @@ export default function DataImport() {
         <h3>Import history</h3>
         <div className="table-wrap">
           <table className="compact">
-            <thead><tr><th>When</th><th>Type</th><th>Source</th><th>Total</th><th>Loaded</th><th>Rejected</th><th>Status</th><th>By</th><th /></tr></thead>
+            <thead><tr><th>When</th><th>Type</th><th>Source</th><th>Total</th><th>Loaded</th><th>Rejected</th><th>Time</th><th>Status</th><th>By</th><th /></tr></thead>
             <tbody>
-              {batches.length === 0 && <tr><td colSpan={9} className="empty">No imports yet.</td></tr>}
+              {batches.length === 0 && <tr><td colSpan={10} className="empty">No imports yet.</td></tr>}
               {batches.map((b) => (
                 <tr key={b._id}>
                   <td className="nowrap">{new Date(b.createdAt).toLocaleString()}</td>
@@ -271,6 +286,7 @@ export default function DataImport() {
                   <td>{b.summary?.total}</td>
                   <td>{b.summary?.loaded}</td>
                   <td>{b.summary?.rejected}</td>
+                  <td className="small">{b.stats?.durationMs != null ? `${(b.stats.durationMs / 1000).toFixed(1)} s` : ''}</td>
                   <td><StatusBadge value={b.status} /></td>
                   <td className="small">{b.actor}</td>
                   <td className="row-actions">

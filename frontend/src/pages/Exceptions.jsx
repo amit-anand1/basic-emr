@@ -20,7 +20,7 @@ export default function Exceptions() {
     <div>
       <PageHeader
         title="Exceptions"
-        subtitle="Raised automatically when an appointment type's duration differs from the template standard. Approval is a human decision."
+        subtitle="Requests for non-standard configuration, raised by a user or by Beacon. The EMR stores them; approval is a human decision."
       >
         <select value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">All</option>
@@ -43,7 +43,7 @@ export default function Exceptions() {
                 <td>{x.standardValue}</td>
                 <td><strong>{x.requestedValue}</strong></td>
                 <td>{x.scope}</td>
-                <td>{x.reason}</td>
+                <td>{x.reason}{x.owner && <div className="muted small">Owner: {x.owner}</div>}</td>
                 <td><StatusBadge value={x.status} /></td>
                 <td className="small">{x.decidedBy && <>{x.decidedBy}<div className="muted">{x.decisionComment}</div></>}</td>
                 <td>{x.status === 'Pending' && <button className="btn small primary" onClick={() => setDeciding(x)}>Decide</button>}</td>
@@ -75,7 +75,7 @@ function Decide({ envId, ex, onClose, onDone }) {
       <div className="form">
         <ErrorBox error={error} />
         <p>
-          <strong>{ex.field}</strong>: template standard is <strong>{ex.standardValue}</strong>, requested <strong>{ex.requestedValue}</strong> ({ex.scope}).
+          <strong>{ex.field}</strong>: standard is <strong>{ex.standardValue ?? '—'}</strong>, requested <strong>{ex.requestedValue}</strong> ({ex.scope}).
         </p>
         {ex.reason && <p className="muted">Reason given: {ex.reason}</p>}
         <div className="field"><label>Comment</label><textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} /></div>

@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { Exception, AuditLog, Webhook, Appointment, Department, Location, Provider } from '../models/index.js';
-import { decideException } from '../services/exceptions.js';
+import { decideException, raiseException } from '../services/exceptions.js';
 import { deliver } from '../services/audit.js';
+import { ENTITIES } from '../services/registry.js';
 import { ah, actorOf, csvEscape, HttpError } from '../utils.js';
 
 /* ---------------- Exceptions (mounted at /api/environments/:envId/exceptions) ---------------- */
@@ -11,6 +12,17 @@ exceptionsRouter.get('/', ah(async (req, res) => {
   const q = { environmentId: req.env._id };
   if (req.query.status) q.status = req.query.status;
   res.json(await Exception.find(q).sort({ createdAt: -1 }).lean());
+}));
+
+/** Raise an exception (approval request) for any record. The EMR stores it; a human decides. */
+exceptionsRouter.post('/', ah(async (req, res) => {
+  const b = req.body || {};
+  const errors = [];
+  if (!b.entityType) errors.push({ field: 'entityType', code: 'REQUIRED', message: 'entityType is required (e.g. appointmentType, user, bankAccount)' });
+  if (!b.entityKey) errors.push({ field: 'entityKey', code: 'REQUIRED', message: 'entityKey is required (the record ID)' });
+  if (!b.reason) errors.push({ field: 'reason', code: 'REQUIRED', message: 'reason is required' });
+  if (errors.length) throw new HttpError(422, 'Integrity check failed', errors);
+  res.status(201).json(await raiseException(req.env, b, actorOf(req)));
 }));
 
 exceptionsRouter.post('/:id/decision', ah(async (req, res) => {
@@ -99,4 +111,18 @@ webhooksRouter.post('/:id/test', ah(async (req, res) => {
     event: 'webhook.test', environmentId: hook.environmentId, actor: actorOf(req), at: new Date(),
   });
   res.json(result);
+}));
+
+/** Data export: any record type of the environment as CSV (headers = field names, same as the import template). */
+exportsRouter.get('/:entity.csv', ah(async (req, res) => {
+  const def = ENTITIES[req.params.entity];
+  if (!def) throw new HttpError(404, `Unknown record type "${req.params.entity}"`);
+  const rows = await def.model.find({ environmentId: req.env._id }).sort({ [def.key]: 1 }).lean();
+  const cols = def.fields.map((fl) => fl.name);
+  const cell = (v) => (Array.isArray(v) ? v.join('|') : v === undefined || v === null ? '' : v);
+  const lines = [cols.join(',')];
+  for (const r of rows) lines.push(cols.map((c) => csvEscape(cell(r[c]))).join(','));
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${req.params.entity}.csv"`);
+  res.send(`${lines.join('\n')}\n`);
 }));

@@ -1,16 +1,25 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useOutletContext } from 'react-router-dom';
 import { api } from '../api.js';
+import SpecialtyPicker from '../components/SpecialtyPicker.jsx';
 import { ErrorBox, Modal, PageHeader, StatusBadge } from '../components/ui.jsx';
 
 const STATUSES = ['Draft', 'Configuring', 'Migrating', 'Validating', 'Ready', 'Live'];
 const CARDS = [
+  ['practices', 'Practices', 'config/practices'],
   ['locations', 'Locations', 'config/locations'],
   ['departments', 'Departments', 'config/departments'],
   ['providers', 'Providers', 'config/providers'],
   ['appointment-types', 'Appointment types', 'config/appointment-types'],
-  ['users', 'Users', 'config/users'],
+  ['users', 'Authorized users', 'config/users'],
+  ['settings', 'Settings', 'config/settings'],
+  ['billing-contacts', 'Billing contacts', 'config/billing-contacts'],
+  ['payer-enrollments', 'Payer enrollments', 'config/payer-enrollments'],
+  ['bank-accounts', 'Deposit accounts', 'config/bank-accounts'],
   ['patients', 'Patients', 'patients'],
+  ['insurance-policies', 'Insurance', 'patients'],
+  ['problems', 'Problem list', 'patients'],
+  ['medications', 'Medications', 'patients'],
   ['appointments', 'Appointments', 'schedule'],
 ];
 
@@ -60,7 +69,10 @@ export default function Overview() {
         <ol className="stepper">
           {STATUSES.map((s, i) => (
             <li key={s} className={i < idx ? 'done' : i === idx ? 'current' : ''}>
-              <button onClick={() => setStatus(s)}>{s}</button>
+              <button type="button" onClick={() => setStatus(s)} aria-current={i === idx ? 'step' : undefined}>
+                <span className="step-dot" aria-hidden="true">{i < idx ? '✓' : i + 1}</span>
+                <span className="step-label">{s}</span>
+              </button>
             </li>
           ))}
         </ol>
@@ -90,22 +102,11 @@ export default function Overview() {
           <h3>Details</h3>
           <dl className="details">
             <dt>Organization</dt><dd>{env.organization?.name}</dd>
-            <dt>Template</dt><dd>{summary?.template?.name || 'Blank'}</dd>
             <dt>Target go-live</dt><dd>{env.targetGoLive || '—'}</dd>
             <dt>Created by</dt><dd>{env.createdBy}</dd>
             <dt>Environment ID</dt><dd><code>{env._id}</code></dd>
             <dt>Description</dt><dd>{env.description || '—'}</dd>
           </dl>
-          {summary?.template && (
-            <>
-              <h4>Template standards</h4>
-              <ul className="plain">
-                {Object.entries(summary.template.standards.appointmentDurations).map(([cat, min]) => (
-                  <li key={cat}><code>{cat}</code> = {min} minutes</li>
-                ))}
-              </ul>
-            </>
-          )}
         </section>
         <section className="card">
           <h3>Recent activity</h3>
@@ -161,7 +162,7 @@ function EditEnv({ env, onClose, onSaved }) {
         <div className="form-grid">
           <div className="field"><label>Environment name</label><input value={v.name} onChange={set('name')} /></div>
           <div className="field"><label>Organization name</label><input value={v.orgName} onChange={set('orgName')} /></div>
-          <div className="field"><label>Specialty</label><input value={v.specialty} onChange={set('specialty')} /></div>
+          <SpecialtyPicker value={v.specialty} onChange={(x) => setV((p) => ({ ...p, specialty: x }))} />
           <div className="field"><label>Segment</label><input value={v.segment} onChange={set('segment')} /></div>
           <div className="field"><label>Target go-live</label><input type="date" value={v.targetGoLive} onChange={set('targetGoLive')} /></div>
           <div className="field span-2"><label>Description</label><textarea rows={2} value={v.description} onChange={set('description')} /></div>

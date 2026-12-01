@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
 import { api } from '../api.js';
 import { ErrorBox, PageHeader } from '../components/ui.jsx';
+import { ENTITY_UI } from '../entities.js';
 
 /** Page 8 — outbound activity report export + webhooks (how an orchestrator like Beacon gets notified). */
 export default function Integrations() {
@@ -53,7 +54,7 @@ export default function Integrations() {
 
   return (
     <div>
-      <PageHeader title="Integrations" subtitle="Outbound data and event notifications." />
+      <PageHeader title="Interfaces" subtitle="Outbound data exports and event notifications." />
       <ErrorBox error={error} />
 
       <section className="card">
@@ -63,6 +64,16 @@ export default function Integrations() {
           <label className="inline">From <input type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} /></label>
           <label className="inline">To <input type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></label>
           <a className="btn primary" href={exportUrl}>Download CSV</a>
+        </div>
+      </section>
+
+      <section className="card">
+        <h3>Data Exports (CSV)</h3>
+        <p className="muted small">Download any record type as CSV, with the same column names as the import template.</p>
+        <div className="row">
+          {Object.entries(ENTITY_UI).map(([k, u]) => (
+            <a key={k} className="btn small" href={`/api/environments/${env._id}/exports/${k}.csv`}>{u.label}</a>
+          ))}
         </div>
       </section>
 
@@ -115,6 +126,7 @@ export default function Integrations() {
         <pre className="code">{`Base:            /api/environments/${env._id}
 Records:         GET|POST /{locations|departments|providers|appointment-types|users|patients|appointments}
                  GET|PUT|DELETE /{entity}/{id}
+Data export:     GET /exports/{entity}.csv
 Bulk import:     POST /imports   { entity, rows, mapping?, dryRun? }
 Roll back:       POST /imports/{batchId}/rollback
 Exceptions:      GET /exceptions?status=Pending   POST /exceptions/{id}/decision { decision, comment }

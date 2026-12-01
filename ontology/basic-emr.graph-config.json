@@ -1,0 +1,2907 @@
+{
+  "key": "basic-emr-onboarding",
+  "name": "Basic EMR – Clinic Onboarding",
+  "description": "Ontology for onboarding a clinic onto the Basic EMR: the EMR's own configuration and migrated data, plus the onboarding knowledge around it (scope facts, questionnaire answers, standard patterns, exceptions, issues and readiness rules). Node and property keys match the EMR REST API so graph nodes map 1:1 to EMR records.",
+  "status": "draft",
+  "nodeTypes": [
+    {
+      "key": "Organization",
+      "label": "Organization",
+      "description": "The client practice being onboarded (e.g. Greenfield Behavioral Health Group).",
+      "level": 0,
+      "idProperties": [
+        "name"
+      ],
+      "properties": [
+        {
+          "key": "name",
+          "label": "Organization name",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "segment",
+          "label": "Practice segment",
+          "type": "string",
+          "description": "e.g. Small group"
+        },
+        {
+          "key": "specialty",
+          "label": "Specialty",
+          "type": "string",
+          "description": "e.g. Behavioral Health"
+        }
+      ],
+      "embedding": {
+        "enabled": true,
+        "sourceProperties": [
+          "name",
+          "specialty"
+        ]
+      }
+    },
+    {
+      "key": "Template",
+      "label": "Specialty template",
+      "description": "A standard onboarding pattern pack for a specialty and segment (EMR templates such as bh-small-group). Holds the standards that deviations are measured against.",
+      "level": 0,
+      "idProperties": [
+        "templateId"
+      ],
+      "properties": [
+        {
+          "key": "templateId",
+          "label": "Template ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "e.g. bh-small-group"
+        },
+        {
+          "key": "name",
+          "label": "Template name",
+          "type": "string"
+        },
+        {
+          "key": "specialty",
+          "label": "Specialty",
+          "type": "string"
+        },
+        {
+          "key": "segment",
+          "label": "Segment",
+          "type": "string"
+        },
+        {
+          "key": "standards",
+          "label": "Standards",
+          "type": "json",
+          "description": "e.g. { appointmentDurations: { NEW_PATIENT: 45, FOLLOW_UP: 30 } }"
+        }
+      ],
+      "embedding": {
+        "enabled": true,
+        "sourceProperties": [
+          "name",
+          "specialty"
+        ]
+      }
+    },
+    {
+      "key": "Environment",
+      "label": "EMR environment",
+      "description": "One client build inside the EMR. Everything configured or migrated for the client lives inside it.",
+      "level": 1,
+      "parent": "Organization",
+      "idProperties": [
+        "environmentId"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "name",
+          "label": "Environment name",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "status",
+          "label": "Lifecycle status",
+          "type": "enum",
+          "enumValues": [
+            "Draft",
+            "Configuring",
+            "Migrating",
+            "Validating",
+            "Ready",
+            "Live"
+          ],
+          "default": "Draft",
+          "indexed": true
+        },
+        {
+          "key": "targetGoLive",
+          "label": "Target go-live",
+          "type": "date"
+        },
+        {
+          "key": "description",
+          "label": "Description",
+          "type": "string"
+        }
+      ],
+      "embedding": {
+        "enabled": false,
+        "sourceProperties": []
+      }
+    },
+    {
+      "key": "StandardPattern",
+      "label": "Standard pattern",
+      "description": "A reusable delivery rule from past onboardings (Knowledge Patterns sheet), e.g. \"New patient consultation = 45 minutes; any change needs reviewer approval\".",
+      "level": 1,
+      "parent": "Template",
+      "idProperties": [
+        "templateId",
+        "patternId"
+      ],
+      "properties": [
+        {
+          "key": "templateId",
+          "label": "Template ID",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "patternId",
+          "label": "Pattern ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "e.g. P-001"
+        },
+        {
+          "key": "area",
+          "label": "Area",
+          "type": "string",
+          "description": "e.g. Appointment type, Provider, Migration"
+        },
+        {
+          "key": "pattern",
+          "label": "Standard pattern",
+          "type": "string",
+          "required": true,
+          "indexed": false
+        },
+        {
+          "key": "applicability",
+          "label": "Applicability",
+          "type": "string"
+        },
+        {
+          "key": "approvalRule",
+          "label": "Approval rule",
+          "type": "string"
+        },
+        {
+          "key": "expectedEvidence",
+          "label": "Expected evidence",
+          "type": "string"
+        }
+      ],
+      "embedding": {
+        "enabled": true,
+        "sourceProperties": [
+          "pattern",
+          "approvalRule"
+        ]
+      }
+    },
+    {
+      "key": "ReadinessRule",
+      "label": "Readiness rule",
+      "description": "A go-live gate Beacon evaluates (Readiness Rules sheet). Failing a Critical rule blocks the environment from moving to Ready.",
+      "level": 1,
+      "parent": "Template",
+      "idProperties": [
+        "templateId",
+        "ruleId"
+      ],
+      "properties": [
+        {
+          "key": "templateId",
+          "label": "Template ID",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "ruleId",
+          "label": "Rule ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "e.g. R-001"
+        },
+        {
+          "key": "domain",
+          "label": "Domain",
+          "type": "string"
+        },
+        {
+          "key": "rule",
+          "label": "Rule",
+          "type": "string",
+          "required": true,
+          "indexed": false
+        },
+        {
+          "key": "severity",
+          "label": "Severity",
+          "type": "enum",
+          "enumValues": [
+            "Critical",
+            "High",
+            "Medium",
+            "Low"
+          ],
+          "indexed": true
+        },
+        {
+          "key": "passCondition",
+          "label": "Pass condition",
+          "type": "string"
+        },
+        {
+          "key": "ifFailed",
+          "label": "Action if failed",
+          "type": "string"
+        },
+        {
+          "key": "humanAuthority",
+          "label": "Human authority",
+          "type": "string",
+          "description": "Role that can override or sign off, e.g. Implementation lead"
+        }
+      ],
+      "embedding": {
+        "enabled": true,
+        "sourceProperties": [
+          "rule",
+          "passCondition"
+        ]
+      }
+    },
+    {
+      "key": "Location",
+      "label": "Location",
+      "description": "A physical clinic site.",
+      "level": 2,
+      "parent": "Environment",
+      "idProperties": [
+        "environmentId",
+        "code"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "code",
+          "label": "Location code",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "e.g. WEST"
+        },
+        {
+          "key": "name",
+          "label": "Location name",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "address",
+          "label": "Address",
+          "type": "string"
+        },
+        {
+          "key": "practiceId",
+          "label": "Practice ID",
+          "type": "string"
+        },
+        {
+          "key": "placeOfService",
+          "label": "Place of service code",
+          "type": "string"
+        },
+        {
+          "key": "active",
+          "label": "Active",
+          "type": "boolean",
+          "default": true
+        }
+      ],
+      "embedding": {
+        "enabled": true,
+        "sourceProperties": [
+          "name",
+          "address"
+        ]
+      }
+    },
+    {
+      "key": "Provider",
+      "label": "Provider",
+      "description": "A clinician who sees patients. NPI is mandatory in the EMR.",
+      "level": 2,
+      "parent": "Environment",
+      "idProperties": [
+        "environmentId",
+        "providerId"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "providerId",
+          "label": "Provider ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "e.g. P1001"
+        },
+        {
+          "key": "name",
+          "label": "Provider name",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "credentialType",
+          "label": "Credential type",
+          "type": "string"
+        },
+        {
+          "key": "npi",
+          "label": "National identifier (NPI)",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "10-digit NPI. Missing NPI blocks the provider and every appointment that references them."
+        },
+        {
+          "key": "licenseExpiry",
+          "label": "License expiry",
+          "type": "date"
+        },
+        {
+          "key": "practiceId",
+          "label": "Practice ID",
+          "type": "string"
+        },
+        {
+          "key": "supervisingProviderId",
+          "label": "Supervising provider ID",
+          "type": "string"
+        },
+        {
+          "key": "specialty",
+          "label": "Specialty",
+          "type": "string",
+          "description": "Optional free text, e.g. Behavioral Health."
+        },
+        {
+          "key": "active",
+          "label": "Active",
+          "type": "boolean",
+          "default": true
+        }
+      ],
+      "embedding": {
+        "enabled": true,
+        "sourceProperties": [
+          "name",
+          "credentialType"
+        ]
+      }
+    },
+    {
+      "key": "AppointmentType",
+      "label": "Appointment type",
+      "description": "A visit type with a duration. A duration different from the specialty standard (a Beacon pattern) is a deviation that needs an approved Exception.",
+      "level": 2,
+      "parent": "Environment",
+      "idProperties": [
+        "environmentId",
+        "code"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "code",
+          "label": "Appointment type code",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "e.g. BH_NEW_45"
+        },
+        {
+          "key": "name",
+          "label": "Name",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "category",
+          "label": "Category",
+          "type": "enum",
+          "enumValues": [
+            "NEW_PATIENT",
+            "FOLLOW_UP",
+            "OTHER"
+          ],
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "durationMinutes",
+          "label": "Duration (minutes)",
+          "type": "number",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "approvalStatus",
+          "label": "Approval status",
+          "type": "enum",
+          "enumValues": [
+            "Standard",
+            "Pending approval",
+            "Approved exception",
+            "Rejected"
+          ],
+          "default": "Standard",
+          "indexed": true
+        },
+        {
+          "key": "active",
+          "label": "Active",
+          "type": "boolean",
+          "default": true
+        }
+      ],
+      "embedding": {
+        "enabled": true,
+        "sourceProperties": [
+          "name",
+          "category"
+        ]
+      }
+    },
+    {
+      "key": "User",
+      "label": "User",
+      "description": "A person who will log in to the EMR, with a role. Clinician users link to a Provider.",
+      "level": 2,
+      "parent": "Environment",
+      "idProperties": [
+        "environmentId",
+        "username"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "username",
+          "label": "Username",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "fullName",
+          "label": "Full name",
+          "type": "string"
+        },
+        {
+          "key": "email",
+          "label": "Email",
+          "type": "string"
+        },
+        {
+          "key": "jobTitle",
+          "label": "Job title (practice's own)",
+          "type": "string"
+        },
+        {
+          "key": "role",
+          "label": "System role",
+          "type": "enum",
+          "enumValues": [
+            "Admin",
+            "Clinician",
+            "Clinical supervisor",
+            "Office manager",
+            "Scheduler",
+            "Billing user",
+            "Front desk"
+          ],
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "additionalRoles",
+          "label": "Additional system roles",
+          "type": "json"
+        },
+        {
+          "key": "active",
+          "label": "Active",
+          "type": "boolean",
+          "default": true
+        }
+      ],
+      "embedding": {
+        "enabled": true,
+        "sourceProperties": [
+          "fullName",
+          "role"
+        ]
+      }
+    },
+    {
+      "key": "Patient",
+      "label": "Patient",
+      "description": "A migrated patient demographic record (contains PHI; never embedded).",
+      "level": 2,
+      "parent": "Environment",
+      "idProperties": [
+        "environmentId",
+        "patientId"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "patientId",
+          "label": "Patient ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "e.g. PT0001"
+        },
+        {
+          "key": "firstName",
+          "label": "First name",
+          "type": "string",
+          "required": true,
+          "indexed": false
+        },
+        {
+          "key": "lastName",
+          "label": "Last name",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "dateOfBirth",
+          "label": "Date of birth",
+          "type": "date",
+          "required": true,
+          "indexed": false
+        },
+        {
+          "key": "sex",
+          "label": "Sex",
+          "type": "string"
+        },
+        {
+          "key": "addressLine1",
+          "label": "Address line 1",
+          "type": "string",
+          "indexed": false
+        },
+        {
+          "key": "city",
+          "label": "City",
+          "type": "string"
+        },
+        {
+          "key": "state",
+          "label": "State",
+          "type": "string",
+          "description": "Two-letter US state code"
+        },
+        {
+          "key": "zip",
+          "label": "ZIP code",
+          "type": "string"
+        },
+        {
+          "key": "phone",
+          "label": "Phone",
+          "type": "string"
+        },
+        {
+          "key": "email",
+          "label": "Email",
+          "type": "string"
+        }
+      ],
+      "embedding": {
+        "enabled": false,
+        "sourceProperties": []
+      }
+    },
+    {
+      "key": "ImportBatch",
+      "label": "Import batch",
+      "description": "One bulk load (or dry run) of a file into the EMR, with per-row results. Can be rolled back.",
+      "level": 2,
+      "parent": "Environment",
+      "idProperties": [
+        "environmentId",
+        "batchId"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "batchId",
+          "label": "Import batch ID",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "entity",
+          "label": "Record type loaded",
+          "type": "enum",
+          "enumValues": [
+            "practices",
+            "locations",
+            "departments",
+            "providers",
+            "appointment-types",
+            "users",
+            "settings",
+            "billing-contacts",
+            "payer-enrollments",
+            "bank-accounts",
+            "patients",
+            "insurance-policies",
+            "problems",
+            "allergies",
+            "medications",
+            "immunizations",
+            "lab-results",
+            "clinical-notes",
+            "appointments"
+          ],
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "durationMs",
+          "label": "Processing time (ms)",
+          "type": "number"
+        },
+        {
+          "key": "rowsPerSecond",
+          "label": "Rows per second",
+          "type": "number"
+        },
+        {
+          "key": "sourceName",
+          "label": "Source file name",
+          "type": "string"
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "type": "enum",
+          "enumValues": [
+            "Completed",
+            "Dry run",
+            "Rolled back"
+          ],
+          "indexed": true
+        },
+        {
+          "key": "total",
+          "label": "Rows in file",
+          "type": "number"
+        },
+        {
+          "key": "loaded",
+          "label": "Rows loaded",
+          "type": "number"
+        },
+        {
+          "key": "rejected",
+          "label": "Rows rejected",
+          "type": "number"
+        },
+        {
+          "key": "actor",
+          "label": "Loaded by",
+          "type": "string"
+        },
+        {
+          "key": "loadedAt",
+          "label": "Loaded at",
+          "type": "date"
+        }
+      ],
+      "embedding": {
+        "enabled": false,
+        "sourceProperties": []
+      }
+    },
+    {
+      "key": "Exception",
+      "label": "Exception",
+      "description": "A non-standard request that a human must approve (EMR Exceptions page), raised by a user or by Beacon, e.g. BH_NEW_30 at 30 min vs the 45-min standard, or an Admin role.",
+      "level": 2,
+      "parent": "Environment",
+      "idProperties": [
+        "environmentId",
+        "exceptionId"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "exceptionId",
+          "label": "Exception ID",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "kind",
+          "label": "Kind",
+          "type": "string",
+          "description": "e.g. NON_STANDARD_CONFIGURATION"
+        },
+        {
+          "key": "owner",
+          "label": "Approver role",
+          "type": "string"
+        },
+        {
+          "key": "field",
+          "label": "Field",
+          "type": "string",
+          "description": "e.g. durationMinutes"
+        },
+        {
+          "key": "standardValue",
+          "label": "Standard value",
+          "type": "json"
+        },
+        {
+          "key": "requestedValue",
+          "label": "Requested value",
+          "type": "json"
+        },
+        {
+          "key": "scope",
+          "label": "Scope",
+          "type": "string",
+          "description": "e.g. EAST"
+        },
+        {
+          "key": "reason",
+          "label": "Reason",
+          "type": "string"
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "type": "enum",
+          "enumValues": [
+            "Pending",
+            "Approved",
+            "Rejected",
+            "Withdrawn",
+            "Superseded"
+          ],
+          "default": "Pending",
+          "indexed": true
+        },
+        {
+          "key": "decidedAt",
+          "label": "Decided at",
+          "type": "date"
+        },
+        {
+          "key": "decisionComment",
+          "label": "Decision comment",
+          "type": "string"
+        }
+      ],
+      "embedding": {
+        "enabled": true,
+        "sourceProperties": [
+          "reason",
+          "decisionComment"
+        ]
+      }
+    },
+    {
+      "key": "ScopeFact",
+      "label": "Scope fact",
+      "description": "A single agreed fact about the client build (Case Intake / Commercial Handoff), e.g. \"Locations in scope = 2\", with its source and approval status.",
+      "level": 2,
+      "parent": "Environment",
+      "idProperties": [
+        "environmentId",
+        "factId"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "factId",
+          "label": "Fact ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "e.g. C-005"
+        },
+        {
+          "key": "domain",
+          "label": "Domain",
+          "type": "string",
+          "description": "e.g. Organization, Scheduling, Providers"
+        },
+        {
+          "key": "field",
+          "label": "Field",
+          "type": "string",
+          "required": true,
+          "indexed": false
+        },
+        {
+          "key": "value",
+          "label": "Value",
+          "type": "string"
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "type": "enum",
+          "enumValues": [
+            "Approved",
+            "Conditional",
+            "Pending",
+            "Missing",
+            "Confirmed"
+          ],
+          "indexed": true
+        },
+        {
+          "key": "source",
+          "label": "Source",
+          "type": "string",
+          "description": "e.g. Commercial handoff, Kickoff conversation"
+        }
+      ],
+      "embedding": {
+        "enabled": true,
+        "sourceProperties": [
+          "field",
+          "value"
+        ]
+      }
+    },
+    {
+      "key": "Question",
+      "label": "Questionnaire question",
+      "description": "A discovery question and the client's answer (Partial Questionnaire). Gaps and conflicts become Issues.",
+      "level": 2,
+      "parent": "Environment",
+      "idProperties": [
+        "environmentId",
+        "questionId"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "questionId",
+          "label": "Question ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "e.g. Q-001"
+        },
+        {
+          "key": "question",
+          "label": "Question",
+          "type": "string",
+          "required": true,
+          "indexed": false
+        },
+        {
+          "key": "response",
+          "label": "Response",
+          "type": "string"
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "type": "enum",
+          "enumValues": [
+            "Confirmed",
+            "Partial",
+            "Unanswered",
+            "Conflict"
+          ],
+          "indexed": true
+        },
+        {
+          "key": "gap",
+          "label": "Conflict / gap",
+          "type": "string"
+        }
+      ],
+      "embedding": {
+        "enabled": true,
+        "sourceProperties": [
+          "question",
+          "response"
+        ]
+      }
+    },
+    {
+      "key": "Issue",
+      "label": "Issue",
+      "description": "Anything that stands between the environment and go-live: an EMR integrity rejection, a Beacon business-rule failure, or a gap/conflict found in documents.",
+      "level": 2,
+      "parent": "Environment",
+      "idProperties": [
+        "environmentId",
+        "issueId"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "issueId",
+          "label": "Issue ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "e.g. I-001, or <batchId>:<rowNumber> for import rejections"
+        },
+        {
+          "key": "title",
+          "label": "Title",
+          "type": "string",
+          "required": true,
+          "indexed": false
+        },
+        {
+          "key": "description",
+          "label": "Description",
+          "type": "string"
+        },
+        {
+          "key": "category",
+          "label": "Category",
+          "type": "enum",
+          "enumValues": [
+            "missing_data",
+            "invalid_value",
+            "unknown_reference",
+            "duplicate",
+            "business_rule",
+            "policy_deviation",
+            "document_gap",
+            "conflict"
+          ],
+          "indexed": true
+        },
+        {
+          "key": "detectedBy",
+          "label": "Detected by",
+          "type": "enum",
+          "enumValues": [
+            "emr_integrity",
+            "beacon_validation",
+            "document_extraction",
+            "human"
+          ],
+          "indexed": true
+        },
+        {
+          "key": "emrErrorCode",
+          "label": "EMR error code",
+          "type": "enum",
+          "enumValues": [
+            "REQUIRED",
+            "INVALID_FORMAT",
+            "INVALID_VALUE",
+            "UNKNOWN_REFERENCE",
+            "DUPLICATE_KEY",
+            "KEY_IMMUTABLE"
+          ]
+        },
+        {
+          "key": "severity",
+          "label": "Severity",
+          "type": "enum",
+          "enumValues": [
+            "Critical",
+            "High",
+            "Medium",
+            "Low"
+          ],
+          "default": "Medium",
+          "indexed": true
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "type": "enum",
+          "enumValues": [
+            "Open",
+            "In progress",
+            "Resolved",
+            "Accepted risk"
+          ],
+          "default": "Open",
+          "indexed": true
+        },
+        {
+          "key": "field",
+          "label": "Field",
+          "type": "string"
+        },
+        {
+          "key": "rowNumber",
+          "label": "Source row number",
+          "type": "number"
+        },
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "type": "string"
+        }
+      ],
+      "embedding": {
+        "enabled": true,
+        "sourceProperties": [
+          "title",
+          "description"
+        ]
+      }
+    },
+    {
+      "key": "Stakeholder",
+      "label": "Stakeholder",
+      "description": "A person or role involved in the onboarding, on the client or vendor side (practice owner, credentialing lead, implementation lead, reviewer).",
+      "level": 2,
+      "parent": "Environment",
+      "idProperties": [
+        "environmentId",
+        "name"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "name",
+          "label": "Name or role title",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "role",
+          "label": "Role",
+          "type": "string",
+          "description": "e.g. Credentialing lead"
+        },
+        {
+          "key": "side",
+          "label": "Side",
+          "type": "enum",
+          "enumValues": [
+            "client",
+            "vendor"
+          ],
+          "indexed": true
+        },
+        {
+          "key": "email",
+          "label": "Email",
+          "type": "string"
+        }
+      ],
+      "embedding": {
+        "enabled": true,
+        "sourceProperties": [
+          "name",
+          "role"
+        ]
+      }
+    },
+    {
+      "key": "Department",
+      "label": "Department",
+      "description": "A department within a location. Patients and appointments reference it.",
+      "level": 3,
+      "parent": "Location",
+      "idProperties": [
+        "environmentId",
+        "code"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "code",
+          "label": "Department code",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "e.g. GBH-WEST"
+        },
+        {
+          "key": "name",
+          "label": "Department name",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "specialty",
+          "label": "Specialty",
+          "type": "string"
+        },
+        {
+          "key": "active",
+          "label": "Active",
+          "type": "boolean",
+          "default": true
+        }
+      ],
+      "embedding": {
+        "enabled": true,
+        "sourceProperties": [
+          "name",
+          "specialty"
+        ]
+      }
+    },
+    {
+      "key": "Appointment",
+      "label": "Appointment",
+      "description": "A migrated or booked appointment. Duration is a snapshot of its appointment type at booking time.",
+      "level": 3,
+      "parent": "Patient",
+      "idProperties": [
+        "environmentId",
+        "appointmentId"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "appointmentId",
+          "label": "Appointment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "e.g. APPT0001"
+        },
+        {
+          "key": "date",
+          "label": "Date",
+          "type": "date",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "time",
+          "label": "Start time (HH:mm)",
+          "type": "string",
+          "required": true,
+          "indexed": false
+        },
+        {
+          "key": "durationMinutes",
+          "label": "Duration (minutes)",
+          "type": "number"
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "type": "enum",
+          "enumValues": [
+            "Scheduled",
+            "Checked in",
+            "Completed",
+            "Cancelled",
+            "No-show"
+          ],
+          "default": "Scheduled",
+          "indexed": true
+        },
+        {
+          "key": "notes",
+          "label": "Notes",
+          "type": "string"
+        }
+      ],
+      "embedding": {
+        "enabled": false,
+        "sourceProperties": []
+      }
+    },
+    {
+      "key": "Practice",
+      "label": "Practice",
+      "description": "The legal billing entity (group) with Tax ID and group NPI.",
+      "level": 2,
+      "parent": "Environment",
+      "idProperties": [
+        "environmentId",
+        "practiceId"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "practiceId",
+          "label": "Practice ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "e.g. GBH-GROUP"
+        },
+        {
+          "key": "legalName",
+          "label": "Legal name",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "taxId",
+          "label": "Tax ID (TIN)",
+          "type": "string"
+        },
+        {
+          "key": "groupNpi",
+          "label": "Group NPI",
+          "type": "string"
+        },
+        {
+          "key": "billingAddress",
+          "label": "Billing address",
+          "type": "string"
+        },
+        {
+          "key": "active",
+          "label": "Active",
+          "type": "boolean",
+          "default": true
+        }
+      ],
+      "embedding": {
+        "enabled": true,
+        "sourceProperties": [
+          "legalName"
+        ]
+      }
+    },
+    {
+      "key": "Setting",
+      "label": "Setting",
+      "description": "A workflow or documentation setting (key/value), optionally per location.",
+      "level": 2,
+      "parent": "Environment",
+      "idProperties": [
+        "environmentId",
+        "settingId"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "settingId",
+          "label": "Setting ID",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "category",
+          "label": "Category",
+          "type": "enum",
+          "enumValues": [
+            "Workflow",
+            "Documentation",
+            "Scheduling",
+            "Clinical",
+            "Billing",
+            "Other"
+          ],
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "name",
+          "label": "Setting",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "value",
+          "label": "Value",
+          "type": "string"
+        },
+        {
+          "key": "locationCode",
+          "label": "Location code",
+          "type": "string"
+        },
+        {
+          "key": "active",
+          "label": "Active",
+          "type": "boolean",
+          "default": true
+        }
+      ],
+      "embedding": {
+        "enabled": true,
+        "sourceProperties": [
+          "name",
+          "value"
+        ]
+      }
+    },
+    {
+      "key": "BillingContact",
+      "label": "Billing contact",
+      "description": "Billing, Medicare or Medicaid contact for a location.",
+      "level": 2,
+      "parent": "Environment",
+      "idProperties": [
+        "environmentId",
+        "contactId"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "contactId",
+          "label": "Contact ID",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "locationCode",
+          "label": "Location code",
+          "type": "string"
+        },
+        {
+          "key": "contactType",
+          "label": "Contact type",
+          "type": "enum",
+          "enumValues": [
+            "Billing",
+            "Medicare",
+            "Medicaid",
+            "Commercial payer",
+            "Other"
+          ],
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "name",
+          "label": "Name",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "phone",
+          "label": "Phone",
+          "type": "string"
+        },
+        {
+          "key": "email",
+          "label": "Email",
+          "type": "string"
+        },
+        {
+          "key": "active",
+          "label": "Active",
+          "type": "boolean",
+          "default": true
+        }
+      ],
+      "embedding": {
+        "enabled": false,
+        "sourceProperties": []
+      }
+    },
+    {
+      "key": "PayerEnrollment",
+      "label": "Payer enrollment",
+      "description": "Enrollment of the group or a provider with a payer, per location.",
+      "level": 2,
+      "parent": "Environment",
+      "idProperties": [
+        "environmentId",
+        "enrollmentId"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "enrollmentId",
+          "label": "Enrollment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "payerName",
+          "label": "Payer name",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "payerId",
+          "label": "Payer ID",
+          "type": "string"
+        },
+        {
+          "key": "payerType",
+          "label": "Payer type",
+          "type": "enum",
+          "enumValues": [
+            "Medicare",
+            "Medicaid",
+            "Commercial",
+            "Other"
+          ],
+          "indexed": true
+        },
+        {
+          "key": "locationCode",
+          "label": "Location code",
+          "type": "string"
+        },
+        {
+          "key": "providerId",
+          "label": "Provider ID (empty = group)",
+          "type": "string"
+        },
+        {
+          "key": "status",
+          "label": "Enrollment status",
+          "type": "enum",
+          "enumValues": [
+            "Not started",
+            "Submitted",
+            "In progress",
+            "Approved",
+            "Denied"
+          ],
+          "default": "Not started",
+          "indexed": true
+        },
+        {
+          "key": "effectiveDate",
+          "label": "Effective date",
+          "type": "date"
+        },
+        {
+          "key": "transactionType",
+          "label": "Transaction type",
+          "type": "enum",
+          "enumValues": [
+            "Claims (EDI)",
+            "ERA",
+            "EFT",
+            "Eligibility",
+            "Claim status"
+          ]
+        },
+        {
+          "key": "active",
+          "label": "Active",
+          "type": "boolean",
+          "default": true
+        }
+      ],
+      "embedding": {
+        "enabled": false,
+        "sourceProperties": []
+      }
+    },
+    {
+      "key": "BankAccount",
+      "label": "Bank account",
+      "description": "Deposit account for EFT. Only the last 4 digits of the account number are stored.",
+      "level": 2,
+      "parent": "Environment",
+      "idProperties": [
+        "environmentId",
+        "accountId"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "accountId",
+          "label": "Account ID",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "practiceId",
+          "label": "Practice ID",
+          "type": "string"
+        },
+        {
+          "key": "locationCode",
+          "label": "Location code",
+          "type": "string"
+        },
+        {
+          "key": "bankName",
+          "label": "Bank name",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "routingNumber",
+          "label": "Routing number",
+          "type": "string"
+        },
+        {
+          "key": "accountLast4",
+          "label": "Account number (last 4)",
+          "type": "string"
+        },
+        {
+          "key": "accountType",
+          "label": "Account type",
+          "type": "enum",
+          "enumValues": [
+            "Checking",
+            "Savings"
+          ]
+        },
+        {
+          "key": "eftStatus",
+          "label": "EFT status",
+          "type": "enum",
+          "enumValues": [
+            "Not enrolled",
+            "Pending",
+            "Active"
+          ],
+          "default": "Not enrolled",
+          "indexed": true
+        },
+        {
+          "key": "remittancePreference",
+          "label": "Remittance preference",
+          "type": "enum",
+          "enumValues": [
+            "ERA",
+            "Paper"
+          ]
+        },
+        {
+          "key": "active",
+          "label": "Active",
+          "type": "boolean",
+          "default": true
+        }
+      ],
+      "embedding": {
+        "enabled": false,
+        "sourceProperties": []
+      }
+    },
+    {
+      "key": "CrosswalkEntry",
+      "label": "Crosswalk entry",
+      "description": "A mapping from a legacy value (department, location, appointment type, provider name) to the EMR target code, with the confidence and who approved it. Beacon-owned; the EMR never stores it.",
+      "level": 2,
+      "parent": "Environment",
+      "idProperties": [
+        "environmentId",
+        "field",
+        "legacyValue"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "field",
+          "label": "Field",
+          "type": "enum",
+          "enumValues": [
+            "department",
+            "location",
+            "appointmentType",
+            "provider"
+          ],
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "legacyValue",
+          "label": "Legacy value",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "targetCode",
+          "label": "EMR target code",
+          "type": "string"
+        },
+        {
+          "key": "method",
+          "label": "Match method",
+          "type": "enum",
+          "enumValues": [
+            "client_supplied",
+            "exact",
+            "rule",
+            "fuzzy",
+            "human"
+          ],
+          "indexed": true
+        },
+        {
+          "key": "confidence",
+          "label": "Confidence (0-1)",
+          "type": "number"
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "type": "enum",
+          "enumValues": [
+            "Proposed",
+            "Approved",
+            "Rejected",
+            "Unmappable"
+          ],
+          "default": "Proposed",
+          "indexed": true
+        }
+      ],
+      "embedding": {
+        "enabled": true,
+        "sourceProperties": [
+          "legacyValue",
+          "targetCode"
+        ]
+      }
+    },
+    {
+      "key": "InsurancePolicy",
+      "label": "Insurance policy",
+      "description": "A coverage record of a patient.",
+      "level": 3,
+      "parent": "Patient",
+      "idProperties": [
+        "environmentId",
+        "policyId"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "policyId",
+          "label": "Policy ID",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "payerName",
+          "label": "Payer",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "planName",
+          "label": "Plan",
+          "type": "string"
+        },
+        {
+          "key": "memberId",
+          "label": "Member ID",
+          "type": "string",
+          "indexed": false
+        },
+        {
+          "key": "groupNumber",
+          "label": "Group number",
+          "type": "string"
+        },
+        {
+          "key": "priority",
+          "label": "Priority",
+          "type": "enum",
+          "enumValues": [
+            "Primary",
+            "Secondary",
+            "Tertiary"
+          ],
+          "indexed": true
+        },
+        {
+          "key": "effectiveDate",
+          "label": "Effective date",
+          "type": "date"
+        },
+        {
+          "key": "terminationDate",
+          "label": "Termination date",
+          "type": "date"
+        }
+      ],
+      "embedding": {
+        "enabled": false,
+        "sourceProperties": []
+      }
+    },
+    {
+      "key": "Problem",
+      "label": "Problem / diagnosis",
+      "description": "A problem-list or diagnosis entry (ICD-10).",
+      "level": 3,
+      "parent": "Patient",
+      "idProperties": [
+        "environmentId",
+        "problemId"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "problemId",
+          "label": "Problem ID",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "type",
+          "label": "Type",
+          "type": "enum",
+          "enumValues": [
+            "Problem",
+            "Diagnosis"
+          ]
+        },
+        {
+          "key": "code",
+          "label": "ICD-10 code",
+          "type": "string"
+        },
+        {
+          "key": "description",
+          "label": "Description",
+          "type": "string",
+          "required": true,
+          "indexed": false
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "type": "string"
+        },
+        {
+          "key": "onsetDate",
+          "label": "Onset date",
+          "type": "date"
+        }
+      ],
+      "embedding": {
+        "enabled": false,
+        "sourceProperties": []
+      }
+    },
+    {
+      "key": "Allergy",
+      "label": "Allergy",
+      "description": "A recorded allergy.",
+      "level": 3,
+      "parent": "Patient",
+      "idProperties": [
+        "environmentId",
+        "allergyId"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "allergyId",
+          "label": "Allergy ID",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "substance",
+          "label": "Substance",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "reaction",
+          "label": "Reaction",
+          "type": "string"
+        },
+        {
+          "key": "severity",
+          "label": "Severity",
+          "type": "string"
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "type": "string"
+        },
+        {
+          "key": "recordedDate",
+          "label": "Recorded date",
+          "type": "date"
+        }
+      ],
+      "embedding": {
+        "enabled": false,
+        "sourceProperties": []
+      }
+    },
+    {
+      "key": "Medication",
+      "label": "Medication",
+      "description": "A medication entry (RxNorm when known).",
+      "level": 3,
+      "parent": "Patient",
+      "idProperties": [
+        "environmentId",
+        "medicationId"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "medicationId",
+          "label": "Medication ID",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "name",
+          "label": "Medication",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "rxnormCode",
+          "label": "RxNorm code",
+          "type": "string"
+        },
+        {
+          "key": "dose",
+          "label": "Dose",
+          "type": "string"
+        },
+        {
+          "key": "frequency",
+          "label": "Frequency",
+          "type": "string"
+        },
+        {
+          "key": "route",
+          "label": "Route",
+          "type": "string"
+        },
+        {
+          "key": "startDate",
+          "label": "Start date",
+          "type": "date"
+        },
+        {
+          "key": "endDate",
+          "label": "End date",
+          "type": "date"
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "type": "string"
+        }
+      ],
+      "embedding": {
+        "enabled": false,
+        "sourceProperties": []
+      }
+    },
+    {
+      "key": "Immunization",
+      "label": "Immunization",
+      "description": "An administered vaccine (CVX).",
+      "level": 3,
+      "parent": "Patient",
+      "idProperties": [
+        "environmentId",
+        "immunizationId"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "immunizationId",
+          "label": "Immunization ID",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "vaccine",
+          "label": "Vaccine",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "cvxCode",
+          "label": "CVX code",
+          "type": "string"
+        },
+        {
+          "key": "administeredDate",
+          "label": "Administered date",
+          "type": "date"
+        },
+        {
+          "key": "lotNumber",
+          "label": "Lot number",
+          "type": "string"
+        },
+        {
+          "key": "site",
+          "label": "Site",
+          "type": "string"
+        }
+      ],
+      "embedding": {
+        "enabled": false,
+        "sourceProperties": []
+      }
+    },
+    {
+      "key": "LabResult",
+      "label": "Lab result",
+      "description": "A lab result (LOINC, value, unit).",
+      "level": 3,
+      "parent": "Patient",
+      "idProperties": [
+        "environmentId",
+        "labResultId"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "labResultId",
+          "label": "Lab result ID",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "testName",
+          "label": "Test",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "loincCode",
+          "label": "LOINC code",
+          "type": "string"
+        },
+        {
+          "key": "value",
+          "label": "Result value",
+          "type": "string"
+        },
+        {
+          "key": "unit",
+          "label": "Unit",
+          "type": "string"
+        },
+        {
+          "key": "referenceRange",
+          "label": "Reference range",
+          "type": "string"
+        },
+        {
+          "key": "abnormalFlag",
+          "label": "Abnormal flag",
+          "type": "string"
+        },
+        {
+          "key": "resultDate",
+          "label": "Result date",
+          "type": "date"
+        }
+      ],
+      "embedding": {
+        "enabled": false,
+        "sourceProperties": []
+      }
+    },
+    {
+      "key": "ClinicalNote",
+      "label": "Clinical note",
+      "description": "A free-text note (PHI; never embedded).",
+      "level": 3,
+      "parent": "Patient",
+      "idProperties": [
+        "environmentId",
+        "noteId"
+      ],
+      "properties": [
+        {
+          "key": "environmentId",
+          "label": "EMR environment ID",
+          "type": "string",
+          "required": true,
+          "indexed": true,
+          "description": "The _id of the EMR environment this record lives in. Part of every scoped natural key."
+        },
+        {
+          "key": "noteId",
+          "label": "Note ID",
+          "type": "string",
+          "required": true,
+          "indexed": true
+        },
+        {
+          "key": "noteDate",
+          "label": "Note date",
+          "type": "date"
+        },
+        {
+          "key": "noteType",
+          "label": "Note type",
+          "type": "string"
+        },
+        {
+          "key": "author",
+          "label": "Author",
+          "type": "string"
+        },
+        {
+          "key": "text",
+          "label": "Note text",
+          "type": "string",
+          "required": true,
+          "indexed": false
+        }
+      ],
+      "embedding": {
+        "enabled": false,
+        "sourceProperties": []
+      }
+    }
+  ],
+  "edgeTypes": [
+    {
+      "key": "HAS_ENVIRONMENT",
+      "label": "has environment",
+      "inverseLabel": "environment of",
+      "description": "An organization has one or more EMR environments (e.g. build, test, live).",
+      "directed": true,
+      "from": [
+        "Organization"
+      ],
+      "to": [
+        "Environment"
+      ],
+      "cardinality": "one_to_many",
+      "containment": true,
+      "properties": []
+    },
+    {
+      "key": "HAS_PATTERN",
+      "label": "has standard pattern",
+      "inverseLabel": "pattern of",
+      "description": "Standard patterns that come with a template.",
+      "directed": true,
+      "from": [
+        "Template"
+      ],
+      "to": [
+        "StandardPattern"
+      ],
+      "cardinality": "one_to_many",
+      "containment": true,
+      "properties": []
+    },
+    {
+      "key": "HAS_READINESS_RULE",
+      "label": "has readiness rule",
+      "inverseLabel": "readiness rule of",
+      "description": "Go-live gates that apply to environments built from the template.",
+      "directed": true,
+      "from": [
+        "Template"
+      ],
+      "to": [
+        "ReadinessRule"
+      ],
+      "cardinality": "one_to_many",
+      "containment": true,
+      "properties": []
+    },
+    {
+      "key": "CONTAINS",
+      "label": "contains",
+      "inverseLabel": "belongs to environment",
+      "description": "Everything configured, migrated or tracked for one client build.",
+      "directed": true,
+      "from": [
+        "Environment"
+      ],
+      "to": [
+        "Practice",
+        "Location",
+        "Provider",
+        "AppointmentType",
+        "User",
+        "Setting",
+        "BillingContact",
+        "PayerEnrollment",
+        "BankAccount",
+        "CrosswalkEntry",
+        "Patient",
+        "ImportBatch",
+        "Exception",
+        "ScopeFact",
+        "Question",
+        "Issue",
+        "Stakeholder"
+      ],
+      "cardinality": "one_to_many",
+      "containment": true,
+      "properties": []
+    },
+    {
+      "key": "HAS_DEPARTMENT",
+      "label": "has department",
+      "inverseLabel": "department of",
+      "description": "EMR: Department.locationCode.",
+      "directed": true,
+      "from": [
+        "Location"
+      ],
+      "to": [
+        "Department"
+      ],
+      "cardinality": "one_to_many",
+      "containment": true,
+      "properties": []
+    },
+    {
+      "key": "HAS_APPOINTMENT",
+      "label": "has appointment",
+      "inverseLabel": "appointment for",
+      "description": "EMR: Appointment.patientId.",
+      "directed": true,
+      "from": [
+        "Patient"
+      ],
+      "to": [
+        "Appointment"
+      ],
+      "cardinality": "one_to_many",
+      "containment": true,
+      "properties": []
+    },
+    {
+      "key": "HAS_CHART_RECORD",
+      "label": "has chart record",
+      "inverseLabel": "chart record of",
+      "description": "EMR: <record>.patientId (insurance, problems, allergies, medications, immunizations, labs, notes).",
+      "directed": true,
+      "from": [
+        "Patient"
+      ],
+      "to": [
+        "InsurancePolicy",
+        "Problem",
+        "Allergy",
+        "Medication",
+        "Immunization",
+        "LabResult",
+        "ClinicalNote"
+      ],
+      "cardinality": "one_to_many",
+      "containment": true,
+      "properties": []
+    },
+    {
+      "key": "APPLIED_TO",
+      "label": "applied to",
+      "inverseLabel": "built from template",
+      "description": "Beacon knowledge only (the EMR has no templates): the specialty pack Beacon used to build this environment.",
+      "directed": true,
+      "from": [
+        "Template"
+      ],
+      "to": [
+        "Environment"
+      ],
+      "cardinality": "one_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "BELONGS_TO_PRACTICE",
+      "label": "belongs to practice",
+      "inverseLabel": "has location",
+      "description": "EMR: Location.practiceId.",
+      "directed": true,
+      "from": [
+        "Location"
+      ],
+      "to": [
+        "Practice"
+      ],
+      "cardinality": "many_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "SUPERVISED_BY",
+      "label": "supervised by",
+      "inverseLabel": "supervises",
+      "description": "EMR: Provider.supervisingProviderId.",
+      "directed": true,
+      "from": [
+        "Provider"
+      ],
+      "to": [
+        "Provider"
+      ],
+      "cardinality": "many_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "BILLS_FOR",
+      "label": "billing contact for",
+      "inverseLabel": "has billing contact",
+      "description": "EMR: locationCode on billing contacts and bank accounts.",
+      "directed": true,
+      "from": [
+        "BillingContact",
+        "BankAccount"
+      ],
+      "to": [
+        "Location"
+      ],
+      "cardinality": "many_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "ENROLLS",
+      "label": "enrolls",
+      "inverseLabel": "enrolled via",
+      "description": "EMR: PayerEnrollment.locationCode / providerId (no provider = group-level).",
+      "directed": true,
+      "from": [
+        "PayerEnrollment"
+      ],
+      "to": [
+        "Location",
+        "Provider"
+      ],
+      "cardinality": "many_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "MAPS_TO",
+      "label": "maps to",
+      "inverseLabel": "mapped from legacy value",
+      "description": "Legacy value to EMR record. Beacon knowledge; used to transform rows before loading.",
+      "directed": true,
+      "from": [
+        "CrosswalkEntry"
+      ],
+      "to": [
+        "Location",
+        "Department",
+        "Provider",
+        "AppointmentType"
+      ],
+      "cardinality": "many_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "PRACTICES_AT",
+      "label": "practices at",
+      "inverseLabel": "has provider",
+      "description": "EMR: Provider.locationCodes.",
+      "directed": true,
+      "from": [
+        "Provider"
+      ],
+      "to": [
+        "Location"
+      ],
+      "cardinality": "many_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "OFFERED_AT",
+      "label": "offered at",
+      "inverseLabel": "offers appointment type",
+      "description": "EMR: AppointmentType.locationCodes. No edge = offered at every location.",
+      "directed": true,
+      "from": [
+        "AppointmentType"
+      ],
+      "to": [
+        "Location"
+      ],
+      "cardinality": "many_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "IS_PROVIDER",
+      "label": "is provider",
+      "inverseLabel": "has user account",
+      "description": "EMR: User.providerId (clinician logins).",
+      "directed": true,
+      "from": [
+        "User"
+      ],
+      "to": [
+        "Provider"
+      ],
+      "cardinality": "one_to_one",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "REGISTERS",
+      "label": "registers patient",
+      "inverseLabel": "registered in",
+      "description": "EMR: Patient.departmentCode (optional in the EMR; Beacon treats a missing one as an Issue).",
+      "directed": true,
+      "from": [
+        "Department"
+      ],
+      "to": [
+        "Patient"
+      ],
+      "cardinality": "one_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "SEES",
+      "label": "sees",
+      "inverseLabel": "seen by",
+      "description": "EMR: Appointment.providerId.",
+      "directed": true,
+      "from": [
+        "Provider"
+      ],
+      "to": [
+        "Appointment"
+      ],
+      "cardinality": "one_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "HOSTS",
+      "label": "hosts",
+      "inverseLabel": "held in",
+      "description": "EMR: Appointment.departmentCode.",
+      "directed": true,
+      "from": [
+        "Department"
+      ],
+      "to": [
+        "Appointment"
+      ],
+      "cardinality": "one_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "CLASSIFIES",
+      "label": "classifies",
+      "inverseLabel": "is of type",
+      "description": "EMR: Appointment.appointmentTypeCode.",
+      "directed": true,
+      "from": [
+        "AppointmentType"
+      ],
+      "to": [
+        "Appointment"
+      ],
+      "cardinality": "one_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "LOADED",
+      "label": "loaded",
+      "inverseLabel": "loaded by batch",
+      "description": "EMR: <record>.importBatchId. Rolling a batch back deletes these records.",
+      "directed": true,
+      "from": [
+        "ImportBatch"
+      ],
+      "to": [
+        "Practice",
+        "Location",
+        "Department",
+        "Provider",
+        "AppointmentType",
+        "User",
+        "Setting",
+        "BillingContact",
+        "PayerEnrollment",
+        "BankAccount",
+        "Patient",
+        "Appointment",
+        "InsurancePolicy",
+        "Problem",
+        "Allergy",
+        "Medication",
+        "Immunization",
+        "LabResult",
+        "ClinicalNote"
+      ],
+      "cardinality": "one_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "HAS_EXCEPTION",
+      "label": "has exception",
+      "inverseLabel": "raised for",
+      "description": "EMR: Exception.entityType + entityKey. The record whose value deviates from the standard.",
+      "directed": true,
+      "from": [
+        "Practice",
+        "Location",
+        "Department",
+        "Provider",
+        "AppointmentType",
+        "User",
+        "Setting",
+        "BillingContact",
+        "PayerEnrollment",
+        "BankAccount"
+      ],
+      "to": [
+        "Exception"
+      ],
+      "cardinality": "one_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "DEVIATES_FROM",
+      "label": "deviated from by",
+      "inverseLabel": "deviates from",
+      "description": "Which standard pattern the exception departs from (e.g. P-001 New patient = 45 min).",
+      "directed": true,
+      "from": [
+        "StandardPattern"
+      ],
+      "to": [
+        "Exception"
+      ],
+      "cardinality": "one_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "DECIDED",
+      "label": "decided",
+      "inverseLabel": "decided by",
+      "description": "EMR: Exception.decidedBy. The human approval or rejection.",
+      "directed": true,
+      "from": [
+        "Stakeholder"
+      ],
+      "to": [
+        "Exception"
+      ],
+      "cardinality": "one_to_many",
+      "containment": false,
+      "properties": [
+        {
+          "key": "decision",
+          "label": "Decision",
+          "type": "enum",
+          "enumValues": [
+            "Approved",
+            "Rejected"
+          ]
+        },
+        {
+          "key": "decidedAt",
+          "label": "Decided at",
+          "type": "date"
+        }
+      ]
+    },
+    {
+      "key": "JUSTIFIES",
+      "label": "justifies",
+      "inverseLabel": "justified by",
+      "description": "The agreed fact or client answer that is the reason for the exception (e.g. kickoff: East uses a shorter assessment).",
+      "directed": true,
+      "from": [
+        "ScopeFact",
+        "Question"
+      ],
+      "to": [
+        "Exception"
+      ],
+      "cardinality": "many_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "INFORMS",
+      "label": "informs",
+      "inverseLabel": "informed by",
+      "description": "A questionnaire answer that establishes or changes a scope fact.",
+      "directed": true,
+      "from": [
+        "Question"
+      ],
+      "to": [
+        "ScopeFact"
+      ],
+      "cardinality": "many_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "SPECIFIES",
+      "label": "specifies",
+      "inverseLabel": "specified by",
+      "description": "Answers \"why is this configured this way?\": the scope fact a configuration record implements.",
+      "directed": true,
+      "from": [
+        "ScopeFact"
+      ],
+      "to": [
+        "Practice",
+        "Location",
+        "Department",
+        "Provider",
+        "AppointmentType",
+        "User",
+        "Setting",
+        "BillingContact",
+        "PayerEnrollment",
+        "BankAccount"
+      ],
+      "cardinality": "many_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "OWNS",
+      "label": "owns",
+      "inverseLabel": "owned by",
+      "description": "Who must supply, confirm or fix it.",
+      "directed": true,
+      "from": [
+        "Stakeholder"
+      ],
+      "to": [
+        "ScopeFact",
+        "Question",
+        "Issue"
+      ],
+      "cardinality": "one_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "RAISED",
+      "label": "raised",
+      "inverseLabel": "raised by import",
+      "description": "A rejected import row becomes an Issue (with rowNumber and emrErrorCode).",
+      "directed": true,
+      "from": [
+        "ImportBatch"
+      ],
+      "to": [
+        "Issue"
+      ],
+      "cardinality": "one_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "AFFECTS",
+      "label": "affects",
+      "inverseLabel": "affected by",
+      "description": "The records or facts an issue is about.",
+      "directed": true,
+      "from": [
+        "Issue"
+      ],
+      "to": [
+        "Practice",
+        "Location",
+        "Department",
+        "Provider",
+        "AppointmentType",
+        "User",
+        "Setting",
+        "BillingContact",
+        "PayerEnrollment",
+        "BankAccount",
+        "Patient",
+        "Appointment",
+        "InsurancePolicy",
+        "Problem",
+        "Allergy",
+        "Medication",
+        "Immunization",
+        "LabResult",
+        "ClinicalNote",
+        "ScopeFact",
+        "Question",
+        "Environment"
+      ],
+      "cardinality": "many_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "CAUSES",
+      "label": "causes",
+      "inverseLabel": "caused by",
+      "description": "Root-cause link: one upstream issue explains many downstream ones (P1006 has no NPI → 25 appointment rows rejected).",
+      "directed": true,
+      "from": [
+        "Issue"
+      ],
+      "to": [
+        "Issue"
+      ],
+      "cardinality": "one_to_many",
+      "containment": false,
+      "properties": []
+    },
+    {
+      "key": "FAILS",
+      "label": "fails",
+      "inverseLabel": "failed by",
+      "description": "The go-live gate this open issue blocks.",
+      "directed": true,
+      "from": [
+        "Issue"
+      ],
+      "to": [
+        "ReadinessRule"
+      ],
+      "cardinality": "many_to_many",
+      "containment": false,
+      "properties": []
+    }
+  ],
+  "prompt": "You are extracting a clinic-onboarding knowledge graph for an EMR implementation.\nThe EMR has no specialty templates, crosswalks or data-quality rules: those live in Beacon (Template, StandardPattern, CrosswalkEntry).\nUse EMR codes exactly as written (location WEST, department GBH-WEST, provider P1001, appointment type BH_NEW_45, patient PT0001); never invent a code.\nEvery node inside an environment must carry environmentId.\nA configuration value that differs from a specialty standard is an Exception linked to the record (HAS_EXCEPTION) and to the StandardPattern (DEVIATES_FROM); do not silently treat it as the standard.\nRecord missing, conflicting or unconfirmed information as an Issue with AFFECTS edges, rather than guessing a value.\nWhen one problem explains others (a provider without an NPI blocks that provider's appointments), add a single upstream Issue and link the downstream Issues with CAUSES.\nPatient and Appointment nodes contain PHI: extract only identifiers and fields declared here.",
+  "by": "basic-emr",
+  "metaData": {
+    "emrApi": "/api/schema",
+    "version": 1
+  }
+}

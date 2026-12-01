@@ -6,14 +6,16 @@ import RecordForm from './RecordForm.jsx';
 import BulkImport from './BulkImport.jsx';
 import { ErrorBox, Modal, StatusBadge } from './ui.jsx';
 
-const BADGE_COLUMNS = new Set(['approvalStatus', 'status']);
+const BADGE_COLUMNS = new Set(['approvalStatus', 'status', 'eftStatus']);
 
 /**
  * Table + add/edit/delete for one entity type. Used by Configuration (all tabs)
  * and by the Patients page.
  */
-export default function EntityManager({ envId, entity, rowLink, onChange, bulk = false }) {
+export default function EntityManager({ envId, entity, rowLink, onChange, bulk = false, filter, defaults, hideColumns = [] }) {
   const ui = ENTITY_UI[entity];
+  const columns = ui.columns.filter(([k]) => !hideColumns.includes(k));
+  const filterQs = filter ? Object.entries(filter).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&') : '';
   const [rows, setRows] = useState([]);
   const [q, setQ] = useState('');
   const [loading, setLoading] = useState(true);
@@ -23,11 +25,12 @@ export default function EntityManager({ envId, entity, rowLink, onChange, bulk =
 
   const load = useCallback(() => {
     setLoading(true);
-    api(`/environments/${envId}/${entity}${q ? `?q=${encodeURIComponent(q)}` : ''}`)
+    const qs = [filterQs, q ? `q=${encodeURIComponent(q)}` : ''].filter(Boolean).join('&');
+    api(`/environments/${envId}/${entity}${qs ? `?${qs}` : ''}`)
       .then(setRows)
       .catch(setError)
       .finally(() => setLoading(false));
-  }, [envId, entity, q]);
+  }, [envId, entity, q, filterQs]);
   useEffect(load, [load]);
 
   async function remove(row) {
@@ -56,17 +59,17 @@ export default function EntityManager({ envId, entity, rowLink, onChange, bulk =
         <table>
           <thead>
             <tr>
-              {ui.columns.map(([k, label]) => <th key={k}>{label}</th>)}
+              {columns.map(([k, label]) => <th key={k}>{label}</th>)}
               <th />
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 && !loading && (
-              <tr><td colSpan={ui.columns.length + 1} className="empty">No {ui.label.toLowerCase()} yet.</td></tr>
+              <tr><td colSpan={columns.length + 1} className="empty">No {ui.label.toLowerCase()} yet.</td></tr>
             )}
             {rows.map((row) => (
               <tr key={row._id}>
-                {ui.columns.map(([k], i) => (
+                {columns.map(([k], i) => (
                   <td key={k}>
                     {BADGE_COLUMNS.has(k) ? <StatusBadge value={row[k]} />
                       : i === 0 && rowLink ? <Link to={rowLink(row)}>{formatCell(row[k])}</Link>
@@ -100,6 +103,7 @@ export default function EntityManager({ envId, entity, rowLink, onChange, bulk =
             entity={entity}
             ui={ui}
             record={editing === 'new' ? null : editing}
+            defaults={editing === 'new' ? defaults : undefined}
             onCancel={() => setEditing(null)}
             onSaved={() => {
               setEditing(null);

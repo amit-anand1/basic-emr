@@ -51,13 +51,13 @@ emr-app/
 │       ├── server.js             ← starts DB + HTTP server
 │       ├── app.js                ← Express app, mounts all routes, error handling
 │       ├── db.js                 ← MONGO_URI, or embedded MongoDB stored in backend/.mongo-data
-│       ├── templates.js          ← specialty templates (standard appointment types and durations)
+│       ├── roles.js              ← fixed system roles and their permissions
 │       ├── utils.js              ← helpers (errors, date/time checks, CSV escaping)
 │       ├── models/index.js       ← all MongoDB schemas
 │       ├── services/
 │       │   ├── registry.js       ← one definition per record type: fields, keys, references, import aliases
 │       │   ├── integrity.js      ← the integrity guardrails (the ONLY checks the EMR does)
-│       │   ├── exceptions.js     ← raises/decides "non-standard configuration" exceptions
+│       │   ├── exceptions.js     ← stores/decides approval requests (exceptions) raised by users or Beacon
 │       │   └── audit.js          ← audit log + webhook delivery
 │       ├── routes/
 │       │   ├── environments.js   ← create/list/update environments, status, summary, delete
@@ -88,7 +88,7 @@ emr-app/
             ├── Patients.jsx      ← patient list
             ├── PatientDetail.jsx ← one patient's record + appointments
             ├── Schedule.jsx      ← weekly calendar, booking, status changes
-            ├── Integrations.jsx  ← activity-report export, webhooks, API cheat sheet
+            ├── Integrations.jsx  ← (Interfaces page) activity-report export, webhooks, API cheat sheet
             └── AuditLog.jsx      ← every change with before/after
 ```
 
@@ -100,20 +100,22 @@ Type your name in **"Acting as"** in the top bar. Every change you make is logge
 
 ### Environments (home page)
 The list of client environments, one per clinic or group.
-- **Set up environment** creates one. Pick a **specialty template** to pre-load its standard appointment types, e.g. *Behavioral Health – Small Group* loads `BH_NEW_45` (45 min) and `BH_FOLLOW_30` (30 min).
+- **Set up environment** creates one. A new environment starts **empty**, like a legacy EMR. Specialty is a plain label; appointment types, roles and settings are added by hand, by import, or by Beacon.
 
 ### Overview
 - **Status bar** (Draft → Configuring → Migrating → Validating → Ready → Live). Click a step to change it. The EMR does not block any change; deciding when to move forward is Beacon's job.
 - **Counts** for every record type. Click a count to open that page.
-- **Details**, **template standards**, **recent activity**, and **Delete environment** (you must type the name to confirm).
+- **Details**, **recent activity**, and **Delete environment** (you must type the name to confirm).
 
 ### Configuration
-Set up the clinic's setup data. The tab order is the order to work in, because later tabs refer to earlier ones:
+Set up the clinic's setup data. Tabs are in two groups, **Practice setup** and **Billing setup & users**, numbered in the order to work in, because later tabs refer to earlier ones. The list below describes each record type; see "Vocabulary alignment" at the end for the current tab labels:
 1. **Locations**: code + name (e.g. `WEST` / West)
 2. **Departments**: code + the location it belongs to (e.g. `GBH-WEST` → `WEST`)
-3. **Providers**: ID, name, NPI (**mandatory**), license expiry, locations
-4. **Appointment types**: code, category, duration, allowed locations. If the duration differs from the template standard, the type gets an **exception** with status *Pending approval*.
-5. **Users**: username and role (Admin, Clinician, Scheduler, Billing user, Front desk)
+3. **Providers**: ID, name, NPI (**mandatory**), optional specialty (free text), license expiry, locations
+4. **Appointment types**: code, category, duration, allowed locations. If you enter an **exception reason** (the request is non-standard), the type gets an exception with status *Pending approval*. The EMR does not decide what is standard.
+5. **Users**: username, the practice's own job title (stored for reference) and a **system role** (Admin, Clinician, Clinical supervisor, Office manager, Scheduler, Billing user, Front desk) plus optional additional roles. `GET /api/roles` lists the roles and their permissions.
+6. **Settings**: free-form workflow and documentation settings.
+7. **Practice, billing contacts, payer enrollments, bank accounts**: Tax ID and group NPI, Medicare/Medicaid contacts per location, enrollment status, optional transaction type (Claims (EDI), ERA, EFT, Eligibility, Claim status), EFT and remittance preference. Only the last 4 digits of an account number are stored. Nothing is checked beyond integrity; completeness and checksums are Beacon's job.
 
 **Bulk import from Excel** is available on every tab, next to "+ Add":
 1. **Download template** gives you `<type>-template.xlsx`. It has the correct column headers, plus an *Instructions* sheet with required columns, formats, allowed values, examples and the codes already configured.
@@ -121,19 +123,19 @@ Set up the clinic's setup data. The tab order is the order to work in, because l
 3. Every row is checked before anything is saved. Faulty rows are listed with their **sheet row number** and the reason.
 4. **Add N valid records** adds the good rows and skips the faulty ones. Fix the faulty rows and upload again.
 
-Each bulk load is an import batch, so you can **roll it back** from Data Import → Import history.
+Each bulk load is an import batch, so you can **roll it back** from Data Imports → Import history.
 
 You cannot delete a record that is still in use. For example, deleting a department that patients belong to returns an error showing how many records refer to it.
 
 ### Exceptions
-Lists configuration that differs from the template standard. **Decide** opens a form to **Approve** or **Reject** with a comment. The decision is logged with your name.
+Lists approval requests for non-standard configuration (raised from a form, or by Beacon through `POST /exceptions`). **Decide** opens a form to **Approve** or **Reject** with a comment. The decision is logged with your name.
 
-### Data Import
+### Data Imports
 Migrates existing data into the configured environment.
 1. **Choose CSV or Excel file.** The record type is guessed from the file name and can be changed.
 2. **Map columns.** Columns are matched automatically by name. Fix any wrong matches. A highlighted row means a required field is not mapped.
 3. **Choose rows (optional).** For example, only rows where `Department = GBH-WEST`. This is how you load part of a file.
-4. **Dry run** checks without saving anything. **Load** saves every row that passes.
+4. **Test import (no records saved)** checks without saving anything. **Load** saves every row that passes.
 5. **Result** lists each rejected row with its CSV line number and the reason code.
 6. **Import history**: **View** shows any past batch, and **Roll back** deletes everything that batch created. Rollback is refused if other records depend on the batch. For example, you must roll back appointments before the patients they belong to.
 
@@ -143,7 +145,8 @@ Search, add, edit and delete patients. Click a patient ID to open their record, 
 ### Schedule
 A weekly calendar. It opens on the week of the earliest appointment, because migrated data is often in the future. Filter by location or provider, use **+** on a day or **Book appointment** to book, and change an appointment's status (Scheduled, Checked in, Completed, Cancelled, No-show) from its card.
 
-### Integrations
+### Interfaces
+- **Data Exports (CSV)**: one button per record type downloads that type as CSV (`GET /exports/{entity}.csv`), with the same column names as the import template.
 - **Daily activity report (CSV)**: downloads appointments for a date range with the fields from Interface B of the interface spec.
 - **Webhooks**: register a URL to receive every event as a JSON POST. You can filter events, e.g. `exception.*`, and use **Send test**.
 - **API cheat sheet** for this environment.
@@ -161,22 +164,21 @@ The demo files are in the parent folder (`demo_pack/`). This table shows where e
 |---|---|
 | `Synthetic_Onboarding_Demo_Data.xlsx`, sheet **Case Intake** + **Commercial Handoff** | **Environments → Set up environment**: name, segment, specialty, target go-live 2027-03-15 |
 | same workbook, sheet **Knowledge Patterns** | The **Behavioral Health – Small Group template** (45-minute new patient, 30-minute follow-up) |
-| same workbook, sheet **Provider Roster** | **Configuration → Providers**, or import `emr-app/sample-data/Provider_Roster.csv` on **Data Import** |
+| same workbook, sheet **Provider Roster** | **Configuration → Providers**, or import `emr-app/sample-data/Provider_Roster.csv` on **Data Imports** |
 | same workbook, sheet **Partial Questionnaire** | Locations (2), providers (6), users; the 30-minute conflict becomes an appointment type |
 | `Fictional_Kickoff_Conversation.docx` | East needs a 30-minute new-patient type: add `BH_NEW_30` and approve it on **Exceptions** |
-| `Synthetic_Demographics.csv` | **Data Import** as *Patients* |
-| `Synthetic_Appointments.csv` (`.xlsx` is the same data; use the CSV) | **Data Import** as *Appointments* |
-| `Fictional_Interface_Specification.docx` | **Integrations**: the activity report export matches Interface B. The claims feed (Interface A) is not built. |
+| `Synthetic_Demographics.csv` | **Data Imports** as *Patients* |
+| `Synthetic_Appointments.csv` (`.xlsx` is the same data; use the CSV) | **Data Imports** as *Appointments* |
+| `Fictional_Interface_Specification.docx` | **Interfaces**: the activity report export matches Interface B. The claims feed (Interface A) is not built. |
 | same workbook, sheets **Readiness Rules** + **Seeded Issues** | **Not in the EMR.** These are Beacon's rulebook (see section 5). |
 | `Brand_Neutral_..._Demo_Brief.docx`, `Synthetic_Demo_Data_Pack_README.docx` | Background only |
 
 ### Step by step
 
-**Fast path:** run `npm run seed:greenfield` in `backend/`. It performs steps A–C below through the API, except that the exception in step C stays *Pending*. Then continue from step D.
+**Fast path:** run `npm run seed:greenfield` in `backend/`. It performs steps A–C below through the API, and creates the standard appointment types itself, except that the exception in step C stays *Pending*. Then continue from step D.
 
 **A. Set up the environment.** Go to Environments → **Set up environment**:
 - Name: `Greenfield Behavioral Health Group`
-- Template: `Behavioral Health – Small Group`
 - Target go-live: `2027-03-15`
 
 On Overview, set the status to **Configuring**.
@@ -193,9 +195,9 @@ On Overview, set the status to **Configuring**.
 
 It shows **Pending approval**. Set "Acting as" to *Alex Reed*, then go to **Exceptions → Decide → Approve**.
 
-**D. Migrate patients.** On Overview, set the status to **Migrating**. Data Import → `Synthetic_Demographics.csv` → *Patients*. Try **Dry run** first, then **Load**. Expected: **97 loaded, 3 rejected**.
+**D. Migrate patients.** On Overview, set the status to **Migrating**. Data Imports → `Synthetic_Demographics.csv` → *Patients*. Try **Test import** first, then **Load**. Expected: **97 loaded, 3 rejected**.
 
-**E. Migrate appointments.** Data Import → `Synthetic_Appointments.csv` → *Appointments* → **Load**. Expected: **116 loaded, 34 rejected**. That's the 11 bad rows plus P1006's 25 appointments, which are rejected because P1006 isn't configured. The second `APPT0089` now loads, because the first one, a P1006 row, was rejected.
+**E. Migrate appointments.** Data Imports → `Synthetic_Appointments.csv` → *Appointments* → **Load**. Expected: **116 loaded, 34 rejected**. That's the 11 bad rows plus P1006's 25 appointments, which are rejected because P1006 isn't configured. The second `APPT0089` now loads, because the first one, a P1006 row, was rejected.
 - If you skipped step C, `APPT0024` is also rejected, because `BH_NEW_30` doesn't exist.
 - To show a partial load, first choose rows where `Department = GBH-WEST`, then load the rest later.
 
@@ -203,10 +205,10 @@ It shows **Pending approval**. Set "Acting as" to *Alex Reed*, then go to **Exce
 - **Schedule** opens on the week of 1 February 2027.
 - Open a patient from a calendar card.
 - Mark visits *Completed*.
-- Download the activity report on **Integrations**.
+- Download the activity report on **Interfaces**.
 - Look at everything that happened on **Audit Log**.
 
-**G. Undo.** Data Import → Import history → **Roll back** the appointments batch, then the patients batch.
+**G. Undo.** Data Imports → Import history → **Roll back** the appointments batch, then the patients batch.
 
 ---
 
@@ -265,24 +267,29 @@ Base URL: `http://localhost:5050/api`. Send `Content-Type: application/json` and
 |---|---|---|
 | GET | `/health` | Liveness |
 | GET | `/schema` | All record types, fields, required flags, references, import aliases |
-| GET | `/templates` | Specialty templates and their standards |
-| GET, POST | `/environments` | List / create (`{ name, organization:{name,segment,specialty}, templateId, targetGoLive, description }`) |
+| GET | `/roles` | System roles and their permissions |
+| GET, POST | `/environments` | List / create (`{ name, organization:{name,segment,specialty}, targetGoLive, description }`) |
 | GET, PATCH, DELETE | `/environments/:envId` | Read / update details / delete with all data |
 | POST | `/environments/:envId/status` | `{ status }`: Draft, Configuring, Migrating, Validating, Ready, Live |
-| GET | `/environments/:envId/summary` | Record counts, pending exceptions, template |
+| GET | `/environments/:envId/summary` | Record counts, pending exceptions |
 | GET, POST | `/environments/:envId/{entity}` | List (filter by any field, `q=` search; appointments also `from=`/`to=`) / create |
 | GET, PUT, DELETE | `/environments/:envId/{entity}/:id` | Read / partial update / delete (409 if referenced) |
 | POST | `/environments/:envId/imports` | Bulk load, see below |
 | GET | `/environments/:envId/imports[/:batchId]` | Import history / one batch with per-row results |
 | POST | `/environments/:envId/imports/:batchId/rollback` | Delete everything the batch created (409 if other records depend on it) |
 | GET | `/environments/:envId/exceptions?status=Pending` | Configuration exceptions |
+| POST | `/environments/:envId/exceptions` | Raise an exception: `{ entityType, entityKey, field, standardValue, requestedValue, scope, reason, owner }` |
+| GET | `/environments/:envId/imports/:batchId/errors.csv` | Rejected rows of a batch, for fixing and re-upload |
 | POST | `/environments/:envId/exceptions/:id/decision` | `{ decision: "Approved" \| "Rejected", comment }` |
 | GET | `/environments/:envId/audit?since=ISO&entityType=&action=` | Audit trail / event history (polling alternative to webhooks) |
 | GET | `/environments/:envId/exports/activity-report.csv?from=&to=` | Daily activity report |
+| GET | `/environments/:envId/exports/:entity.csv` | Any record type as CSV (header = field names, list values joined with `\|`); 404 for an unknown entity |
 | GET, POST, DELETE | `/webhooks[/:id]` | `{ url, events:["*"\|"exception.*"\|"patient.created"…], environmentId? }` |
 | POST | `/webhooks/:id/test` | Send a test event |
 
-`{entity}` is one of `locations`, `departments`, `providers`, `appointment-types`, `users`, `patients`, `appointments`. Their IDs are `code`, `code`, `providerId`, `code`, `username`, `patientId`, `appointmentId`.
+`{entity}` is one of `practices`, `locations`, `departments`, `providers`, `appointment-types`, `users`, `settings`, `billing-contacts`, `payer-enrollments`, `bank-accounts`, `patients`, `insurance-policies`, `problems`, `allergies`, `medications`, `immunizations`, `lab-results`, `clinical-notes`, `appointments`. Their IDs are in `GET /schema` (`key`). Patient-owned records (insurance, problems…) filter with `?patientId=`.
+
+**File import (no rows in the request).** `POST /imports` also accepts `"file": { "name": "patients.csv", "text" | "base64" | "url": …, "sheet": "Patients" }`. Headers are auto-mapped by name or alias; the response carries `stats` (`durationMs`, `rowsPerSecond`, `errorsByCode`). Only CSV/XLSX in the EMR's standard layout is accepted; XML and SQL dumps get a 415 and must be converted first (Beacon's job). Batches over 500 rows return only the rejected rows in `results` (`resultsTruncated: true`).
 
 **Bulk import body**
 ```json
@@ -317,3 +324,41 @@ Imports send **one** `import.completed` event per batch, not one per row.
 - HIPAA hardening
 
 This is a demo and orchestration test bed. Do not put real patient data in it.
+
+---
+
+## 12. What the EMR deliberately does not do (Beacon does)
+
+| Capability | EMR | Beacon |
+|---|---|---|
+| Specialty templates (BH, OBGYN, Orthopedics, Pediatrics, Primary Care) | none; specialty is a label | holds the packs, builds the configuration, raises the exceptions |
+| Role mapping (Front Desk Coordinator → Front desk…) | fixed system roles, stores the job title | maps titles to roles, flags security reviews and conflicts of duty |
+| Crosswalk (legacy → EMR codes) | exact codes only (`UNKNOWN_REFERENCE`) | proposes, scores and applies the mapping before loading |
+| Data quality (duplicates, addresses, insurance priority) | stores what passes integrity | detects, reports, loads the clean subset |
+| Transaction types per payer enrollment (`transactionType`) | stores the value | checks enrollment completeness per location and provider |
+| Provider specialty (`providers.specialty`) | stores free text | applies the provider template for the specialty |
+| XML / SQL conversion | CSV/XLSX template only | converts to the standard template |
+| Billing, banking, clinical completeness and code-set checks | stores the records | validates and reports |
+
+## 13. Vocabulary alignment (labels only)
+
+**For Beacon prompts: labels changed, API field names, entity URLs and enum values did not.** Use the old name in API calls; use the new name when talking to users.
+
+| Where | Old label | New label | API key (unchanged) |
+|---|---|---|---|
+| Sidebar | Data Import | Data Imports | `import` page |
+| Sidebar | Integrations | Interfaces | `integrations` page |
+| Data Imports | Dry run (check only) | Test import (no records saved) | `dryRun` |
+| Record type | Users | Authorized users | `users` |
+| Record type | Bank accounts | Deposit accounts | `bank-accounts` |
+| Record type | Problems & diagnoses | Problem list | `problems` |
+| Record type | Lab results | Results | `lab-results` |
+| Record type | Clinical notes (UI: Notes) | Notes & documents | `clinical-notes` |
+| Insurance field | Payer | Insurance package (payer) | `payerName` |
+| Patient page | Demographics | Registration | |
+| Patient chart tabs | Insurance first | Problem list, Allergies, Medications, Immunizations, Results, Notes & documents, Insurance | |
+| Configuration tabs | one row of 10 tabs | **Practice setup**: Practices, Locations, Departments, Providers, Appointment types; **Billing setup & users**: Billing contacts, Payer enrollments, Deposit accounts, Authorized users, Settings | same slugs |
+
+New optional fields: `payer-enrollments.transactionType` (Claims (EDI) | ERA | EFT | Eligibility | Claim status; import aliases `transaction_type`, `enrollment_type`) and `providers.specialty` (free text; alias `provider_specialty`). Existing files import unchanged.
+
+Run the API checks with `cd backend && npm test` (uses a throwaway in-memory MongoDB, never Atlas).

@@ -7,6 +7,8 @@ const TONES = {
   Completed: 'green', 'Dry run': 'blue', 'Rolled back': 'gray',
   Scheduled: 'blue', 'Checked in': 'amber', Cancelled: 'gray', 'No-show': 'red',
   loaded: 'green', ok: 'green', rejected: 'red',
+  'Not started': 'gray', Submitted: 'blue', 'In progress': 'blue', Denied: 'red',
+  'Not enrolled': 'gray', Active: 'green',
 };
 
 export function StatusBadge({ value }) {

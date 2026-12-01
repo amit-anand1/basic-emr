@@ -63,7 +63,9 @@ export default function RecordForm({ envId, entity, ui, record, defaults, onSave
     setError(null);
     try {
       const body = { ...values };
-      if (body.durationMinutes !== undefined && body.durationMinutes !== '') body.durationMinutes = Number(body.durationMinutes);
+      for (const k of ['durationMinutes', 'standardDurationMinutes']) {
+        if (body[k] !== undefined && body[k] !== '') body[k] = Number(body[k]);
+      }
       const saved = isEdit
         ? await api(`/environments/${envId}/${entity}/${encodeURIComponent(record[ui.key])}`, { method: 'PUT', body })
         : await api(`/environments/${envId}/${entity}`, { method: 'POST', body });
@@ -97,7 +99,7 @@ export default function RecordForm({ envId, entity, ui, record, defaults, onSave
               </select>
             );
           } else if (f.type === 'multiselect') {
-            const opts = options[f.source] || [];
+            const opts = f.options ? f.options.map((o) => ({ value: o, label: o })) : options[f.source] || [];
             const selected = values[f.name] || [];
             input = (
               <div className="checks">

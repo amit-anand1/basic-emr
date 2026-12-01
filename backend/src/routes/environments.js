@@ -1,9 +1,8 @@
 import { Router } from 'express';
 import {
-  Environment, AppointmentType, Exception, ImportBatch, AuditLog, Webhook, ENV_STATUSES,
+  Environment, Exception, ImportBatch, AuditLog, Webhook, ENV_STATUSES,
 } from '../models/index.js';
 import { ENTITIES } from '../services/registry.js';
-import { getTemplate } from '../templates.js';
 import { record } from '../services/audit.js';
 import { ah, actorOf, plain, HttpError } from '../utils.js';
 
@@ -13,29 +12,26 @@ router.get('/', ah(async (req, res) => {
   res.json(await Environment.find().sort({ createdAt: -1 }).lean());
 }));
 
+/*
+ * A new environment starts empty, like a legacy EMR: there are no built-in
+ * specialty templates. Specialty is a plain label; the standard appointment
+ * types, roles and settings for a specialty are built by the caller (Beacon).
+ */
 router.post('/', ah(async (req, res) => {
-  const { name, organization = {}, templateId = null, targetGoLive, description } = req.body || {};
+  const { name, organization = {}, targetGoLive, description } = req.body || {};
   if (!name || !String(name).trim()) throw new HttpError(422, 'Integrity check failed', [{ field: 'name', code: 'REQUIRED', message: 'Environment name is required' }]);
-  const tpl = templateId ? getTemplate(templateId) : null;
-  if (templateId && !tpl) throw new HttpError(422, `Unknown template "${templateId}"`);
 
   const env = await Environment.create({
     name: String(name).trim(),
     organization: {
       name: organization.name || name,
-      segment: organization.segment || tpl?.segment || '',
-      specialty: organization.specialty || tpl?.specialty || '',
+      segment: organization.segment || '',
+      specialty: organization.specialty || '',
     },
-    templateId: tpl?.id || null,
     targetGoLive,
     description,
     createdBy: actorOf(req),
   });
-  if (tpl) {
-    await AppointmentType.insertMany(
-      tpl.appointmentTypes.map((t) => ({ ...t, environmentId: env._id, fromTemplate: true, approvalStatus: 'Standard' })),
-    );
-  }
   await record({
     environmentId: env._id, actor: actorOf(req), action: 'environment.created',
     entityType: 'environment', entityKey: String(env._id), after: plain(env),
@@ -101,7 +97,7 @@ router.get('/:envId/summary', loadEnv, ah(async (req, res) => {
     Exception.countDocuments({ environmentId, status: 'Pending' }),
     ImportBatch.countDocuments({ environmentId }),
   ]);
-  res.json({ counts, pendingExceptions, imports, template: getTemplate(req.env.templateId) });
+  res.json({ counts, pendingExceptions, imports });
 }));
 
 router.delete('/:envId', loadEnv, ah(async (req, res) => {

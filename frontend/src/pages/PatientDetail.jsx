@@ -3,7 +3,10 @@ import { Link, useOutletContext, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { ENTITY_UI } from '../entities.js';
 import RecordForm from '../components/RecordForm.jsx';
+import EntityManager from '../components/EntityManager.jsx';
 import { ErrorBox, Modal, PageHeader, StatusBadge } from '../components/ui.jsx';
+
+const CHART_TABS = ['problems', 'allergies', 'medications', 'immunizations', 'lab-results', 'clinical-notes', 'insurance-policies'];
 
 /** Page 6b — one patient's record: demographics + appointments, edit and book. */
 export default function PatientDetail() {
@@ -12,6 +15,7 @@ export default function PatientDetail() {
   const [patient, setPatient] = useState(null);
   const [appts, setAppts] = useState([]);
   const [modal, setModal] = useState(null); // 'edit' | 'book'
+  const [tab, setTab] = useState('problems');
   const [error, setError] = useState(null);
 
   const load = useCallback(() => {
@@ -38,11 +42,11 @@ export default function PatientDetail() {
       </PageHeader>
       <div className="two-col">
         <section className="card">
-          <h3>Demographics</h3>
+          <h3>Registration</h3>
           <dl className="details">
             <dt>Date of birth</dt><dd>{patient.dateOfBirth}</dd>
             <dt>Sex</dt><dd>{patient.sex || '—'}</dd>
-            <dt>State</dt><dd>{patient.state || '—'}</dd>
+            <dt>Address</dt><dd>{[patient.addressLine1, patient.addressLine2, patient.city, patient.state, patient.zip].filter(Boolean).join(', ') || '—'}</dd>
             <dt>Phone</dt><dd>{patient.phone || '—'}</dd>
             <dt>Email</dt><dd>{patient.email || '—'}</dd>
             <dt>Department</dt><dd>{patient.departmentCode || '—'}</dd>
@@ -65,6 +69,24 @@ export default function PatientDetail() {
           </table>
         </section>
       </div>
+      <section className="card">
+        <h3>Chart</h3>
+        <div className="tabs">
+          {CHART_TABS.map((t) => (
+            <a key={t} href="#chart" className={tab === t ? 'active' : ''} onClick={(e) => { e.preventDefault(); setTab(t); }}>
+              {ENTITY_UI[t].label}
+            </a>
+          ))}
+        </div>
+        <EntityManager
+          key={`${tab}-${patient.patientId}`}
+          envId={env._id}
+          entity={tab}
+          filter={{ patientId: patient.patientId }}
+          defaults={{ patientId: patient.patientId }}
+          hideColumns={['patientId']}
+        />
+      </section>
       {modal === 'edit' && (
         <Modal title="Edit patient" onClose={() => setModal(null)} wide>
           <RecordForm envId={env._id} entity="patients" ui={ENTITY_UI.patients} record={patient} onCancel={() => setModal(null)} onSaved={done} />

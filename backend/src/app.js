@@ -9,7 +9,7 @@ import environmentsRouter, { loadEnv } from './routes/environments.js';
 import resourcesRouter from './routes/resources.js';
 import importsRouter from './routes/imports.js';
 import { exceptionsRouter, auditRouter, exportsRouter, webhooksRouter } from './routes/misc.js';
-import { TEMPLATES } from './templates.js';
+import { ROLE_CATALOG, PERMISSIONS } from './roles.js';
 import { describeEntities } from './services/registry.js';
 import { ENV_STATUSES } from './models/index.js';
 import { HttpError } from './utils.js';
@@ -26,7 +26,7 @@ export function createApp() {
     dbHost: mongoose.connection.host,
     dbName: mongoose.connection.name,
   }));
-  app.get('/api/templates', (req, res) => res.json(TEMPLATES));
+  app.get('/api/roles', (req, res) => res.json({ permissions: PERMISSIONS, roles: ROLE_CATALOG }));
   app.get('/api/schema', (req, res) => res.json({ environmentStatuses: ENV_STATUSES, entities: describeEntities() }));
 
   app.use('/api/webhooks', webhooksRouter);

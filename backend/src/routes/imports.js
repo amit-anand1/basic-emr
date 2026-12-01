@@ -2,9 +2,9 @@ import { Router } from 'express';
 import { ImportBatch } from '../models/index.js';
 import { getEntity } from '../services/registry.js';
 import { loadRefs, prepare, findDependents } from '../services/integrity.js';
-import { evaluateAppointmentType } from '../services/exceptions.js';
+import { parseFile, autoMapping } from '../services/fileImport.js';
 import { record } from '../services/audit.js';
-import { ah, actorOf, HttpError } from '../utils.js';
+import { ah, actorOf, csvEscape, HttpError } from '../utils.js';
 
 /**
  * Bulk load (data migration).
@@ -12,8 +12,9 @@ import { ah, actorOf, HttpError } from '../utils.js';
  * POST /api/environments/:envId/imports
  * {
  *   "entity": "patients" | "appointments" | "providers" | ... ,
- *   "rows": [ { ...source row... } ],
- *   "mapping": { "Patient_ID": "patientId", ... },   // optional: source column -> EMR field
+ *   "rows": [ { ...source row... } ],                // OR
+ *   "file": { "name": "x.csv", "text"|"base64"|"url": …, "sheet": "Patients" },
+ *   "mapping": { "Patient_ID": "patientId", ... },   // optional: source column -> EMR field (auto-mapped by header name if omitted)
  *   "rowNumbers": [2, 3, ...],                       // optional: original line numbers for reporting
  *   "sourceName": "Synthetic_Demographics.csv",       // optional
  *   "dryRun": false                                   // true = check only, write nothing
@@ -37,10 +38,24 @@ function applyMapping(row, mapping) {
 router.post('/', ah(async (req, res) => {
   const { env } = req;
   const actor = actorOf(req);
-  const { entity, rows, mapping, rowNumbers, sourceName, dryRun = false } = req.body || {};
+  const started = Date.now();
+  const body = req.body || {};
+  const { entity, dryRun = false } = body;
+  let { rows, mapping, rowNumbers, sourceName } = body;
   const def = getEntity(entity);
   if (!def) throw new HttpError(400, `Unknown entity "${entity}"`);
-  if (!Array.isArray(rows) || rows.length === 0) throw new HttpError(400, '"rows" must be a non-empty array');
+  if (body.file) {
+    const parsed = await parseFile(body.file);
+    rows = parsed.rows;
+    rowNumbers = parsed.lines;
+    sourceName = sourceName || (parsed.sheet ? `${parsed.name} [${parsed.sheet}]` : parsed.name);
+    if (!mapping) mapping = autoMapping(parsed.headers, def.fields);
+  } else if (Array.isArray(rows) && rows.length && !mapping) {
+    // Rows whose keys are not EMR field names (e.g. "Patient_ID") are auto-mapped by header name.
+    const headers = Object.keys(rows[0]);
+    if (!headers.some((h) => def.fields.some((fl) => fl.name === h))) mapping = autoMapping(headers, def.fields);
+  }
+  if (!Array.isArray(rows) || rows.length === 0) throw new HttpError(400, 'Send a non-empty "rows" array or a "file"');
   if (rows.length > 50000) throw new HttpError(413, 'Maximum 50,000 rows per import');
 
   const batch = new ImportBatch({ environmentId: env._id, entity, sourceName: sourceName || 'api', dryRun: !!dryRun, actor });
@@ -77,23 +92,29 @@ router.post('/', ah(async (req, res) => {
         if (r) Object.assign(r, { status: 'rejected', errors: [{ field: def.key, code: 'DB_ERROR', message: we.errmsg || we.err?.errmsg || 'Write failed' }] });
       }
     }
-    if (entity === 'appointment-types') {
-      const created = await def.model.find({ importBatchId: batch._id });
-      for (const t of created) await evaluateAppointmentType(env, t, actor);
-    }
   }
 
   const loaded = results.filter((r) => r.status !== 'rejected').length;
+  const errorsByCode = {};
+  results.forEach((r) => r.errors.forEach((e) => { errorsByCode[e.code] = (errorsByCode[e.code] || 0) + 1; }));
+  const durationMs = Date.now() - started;
   batch.results = results;
   batch.summary = { total: rows.length, loaded: dryRun ? 0 : loaded, rejected: rows.length - loaded };
+  batch.stats = { durationMs, rowsPerSecond: Math.round((rows.length / Math.max(durationMs, 1)) * 1000), errorsByCode };
   batch.status = dryRun ? 'Dry run' : 'Completed';
   await batch.save();
   await record({
     environmentId: env._id, actor, action: dryRun ? 'import.dry_run' : 'import.completed',
     entityType: 'importBatch', entityKey: String(batch._id),
-    after: { entity, sourceName: batch.sourceName, summary: batch.summary },
+    after: { entity, sourceName: batch.sourceName, summary: batch.summary, stats: batch.stats },
   });
-  res.status(201).json(batch);
+  // Large batches: send the full per-row results only when asked, to keep responses small.
+  const out = batch.toObject();
+  if (body.includeResults === false || (body.includeResults !== true && results.length > 500)) {
+    out.results = results.filter((r) => r.status === 'rejected');
+    out.resultsTruncated = true;
+  }
+  res.status(201).json(out);
 }));
 
 router.get('/', ah(async (req, res) => {
@@ -105,6 +126,19 @@ router.get('/:batchId', ah(async (req, res) => {
   const batch = await ImportBatch.findOne({ _id: req.params.batchId, environmentId: req.env._id }).lean();
   if (!batch) throw new HttpError(404, 'Import batch not found');
   res.json(batch);
+}));
+
+/** Rejected rows as CSV, for the data owner to fix and re-upload. */
+router.get('/:batchId/errors.csv', ah(async (req, res) => {
+  const batch = await ImportBatch.findOne({ _id: req.params.batchId, environmentId: req.env._id }).lean();
+  if (!batch) throw new HttpError(404, 'Import batch not found');
+  const lines = ['Row,Record_ID,Field,Error_Code,Message'];
+  for (const r of batch.results.filter((x) => x.status === 'rejected')) {
+    for (const e of r.errors) lines.push([r.rowNumber, r.key, e.field, e.code, e.message].map(csvEscape).join(','));
+  }
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="import-errors-${batch._id}.csv"`);
+  res.send(`${lines.join('\n')}\n`);
 }));
 
 router.post('/:batchId/rollback', ah(async (req, res) => {

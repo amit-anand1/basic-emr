@@ -7,7 +7,18 @@ const opts = { timestamps: true };
 
 export const ENV_STATUSES = ['Draft', 'Configuring', 'Migrating', 'Validating', 'Ready', 'Live'];
 export const CATEGORIES = ['NEW_PATIENT', 'FOLLOW_UP', 'OTHER'];
-export const ROLES = ['Admin', 'Clinician', 'Scheduler', 'Billing user', 'Front desk'];
+/* Fixed system roles (a legacy EMR does not know the practice's own job titles). */
+export const ROLES = ['Admin', 'Clinician', 'Clinical supervisor', 'Office manager', 'Scheduler', 'Billing user', 'Front desk'];
+export const CONTACT_TYPES = ['Billing', 'Medicare', 'Medicaid', 'Commercial payer', 'Other'];
+export const PAYER_TYPES = ['Medicare', 'Medicaid', 'Commercial', 'Other'];
+export const ENROLLMENT_TRANSACTION_TYPES = ['Claims (EDI)', 'ERA', 'EFT', 'Eligibility', 'Claim status'];
+export const ENROLLMENT_STATUSES = ['Not started', 'Submitted', 'In progress', 'Approved', 'Denied'];
+export const EFT_STATUSES = ['Not enrolled', 'Pending', 'Active'];
+export const REMITTANCE_PREFS = ['ERA', 'Paper'];
+export const ACCOUNT_TYPES = ['Checking', 'Savings'];
+export const SETTING_CATEGORIES = ['Workflow', 'Documentation', 'Scheduling', 'Clinical', 'Billing', 'Other'];
+export const POLICY_PRIORITIES = ['Primary', 'Secondary', 'Tertiary'];
+export const PROBLEM_TYPES = ['Problem', 'Diagnosis'];
 export const APPT_STATUSES = ['Scheduled', 'Checked in', 'Completed', 'Cancelled', 'No-show'];
 export const APPROVAL_STATUSES = ['Standard', 'Pending approval', 'Approved exception', 'Rejected'];
 
@@ -39,7 +50,17 @@ function configModel(name, fields, key) {
   return model(name, schema);
 }
 
-export const Location = configModel('Location', { code: String, name: String, address: String }, 'code');
+export const Practice = configModel(
+  'Practice',
+  { practiceId: String, legalName: String, taxId: String, groupNpi: String, billingAddress: String },
+  'practiceId',
+);
+
+export const Location = configModel(
+  'Location',
+  { code: String, name: String, address: String, practiceId: String, placeOfService: String },
+  'code',
+);
 
 export const Department = configModel(
   'Department',
@@ -56,6 +77,9 @@ export const Provider = configModel(
     npi: String,
     licenseExpiry: String,
     locationCodes: [String],
+    practiceId: String,
+    supervisingProviderId: String,
+    specialty: String,
   },
   'providerId',
 );
@@ -69,15 +93,49 @@ export const AppointmentType = configModel(
     durationMinutes: Number,
     locationCodes: [String],
     approvalStatus: { type: String, enum: APPROVAL_STATUSES, default: 'Standard' },
-    fromTemplate: { type: Boolean, default: false },
   },
   'code',
 );
 
 export const User = configModel(
   'User',
-  { username: String, fullName: String, email: String, role: { type: String, enum: ROLES }, providerId: String },
+  {
+    username: String, fullName: String, email: String, jobTitle: String,
+    role: { type: String, enum: ROLES }, additionalRoles: [String], providerId: String,
+  },
   'username',
+);
+
+export const Setting = configModel(
+  'Setting',
+  { settingId: String, category: String, name: String, value: String, locationCode: String },
+  'settingId',
+);
+
+/* ---------- Billing & banking (stored as entered; completeness is checked upstream) ---------- */
+export const BillingContact = configModel(
+  'BillingContact',
+  { contactId: String, locationCode: String, contactType: String, name: String, phone: String, email: String },
+  'contactId',
+);
+
+export const PayerEnrollment = configModel(
+  'PayerEnrollment',
+  {
+    enrollmentId: String, payerName: String, payerId: String, payerType: String,
+    locationCode: String, providerId: String, status: String, effectiveDate: String,
+    transactionType: { type: String, enum: ENROLLMENT_TRANSACTION_TYPES },
+  },
+  'enrollmentId',
+);
+
+export const BankAccount = configModel(
+  'BankAccount',
+  {
+    accountId: String, practiceId: String, locationCode: String, bankName: String, routingNumber: String,
+    accountLast4: String, accountType: String, eftStatus: String, remittancePreference: String,
+  },
+  'accountId',
 );
 
 /* ---------- Clinical / operational data (what migration fills) ---------- */
@@ -93,6 +151,10 @@ const patientSchema = new Schema(
     state: String,
     phone: String,
     email: String,
+    addressLine1: String,
+    addressLine2: String,
+    city: String,
+    zip: String,
     departmentCode: String,
   },
   opts,
@@ -121,13 +183,46 @@ appointmentSchema.index({ environmentId: 1, appointmentId: 1 }, { unique: true }
 appointmentSchema.index({ environmentId: 1, date: 1, time: 1 });
 export const Appointment = model('Appointment', appointmentSchema);
 
+/* ---------- Patient-owned records: insurance and chart (stored as entered) ---------- */
+function patientRecordModel(name, key, fields) {
+  const schema = new Schema({ environmentId: envRef, importBatchId: batchRef, [key]: String, patientId: String, ...fields }, opts);
+  schema.index({ environmentId: 1, [key]: 1 }, { unique: true });
+  schema.index({ environmentId: 1, patientId: 1 });
+  return model(name, schema);
+}
+
+export const InsurancePolicy = patientRecordModel('InsurancePolicy', 'policyId', {
+  payerName: String, planName: String, memberId: String, groupNumber: String,
+  priority: String, effectiveDate: String, terminationDate: String,
+});
+export const Problem = patientRecordModel('Problem', 'problemId', {
+  type: String, code: String, description: String, status: String, onsetDate: String,
+});
+export const Allergy = patientRecordModel('Allergy', 'allergyId', {
+  substance: String, reaction: String, severity: String, status: String, recordedDate: String,
+});
+export const Medication = patientRecordModel('Medication', 'medicationId', {
+  name: String, rxnormCode: String, dose: String, frequency: String, route: String,
+  startDate: String, endDate: String, status: String,
+});
+export const Immunization = patientRecordModel('Immunization', 'immunizationId', {
+  vaccine: String, cvxCode: String, administeredDate: String, lotNumber: String, site: String,
+});
+export const LabResult = patientRecordModel('LabResult', 'labResultId', {
+  testName: String, loincCode: String, value: String, unit: String, referenceRange: String,
+  abnormalFlag: String, resultDate: String,
+});
+export const ClinicalNote = patientRecordModel('ClinicalNote', 'noteId', {
+  noteDate: String, noteType: String, author: String, text: String,
+});
+
 /* ---------- Governance / operations ---------- */
 export const Exception = model(
   'Exception',
   new Schema(
     {
       environmentId: envRef,
-      kind: { type: String, default: 'NON_STANDARD_DURATION' },
+      kind: { type: String, default: 'NON_STANDARD_CONFIGURATION' },
       entityType: String,
       entityKey: String,
       field: String,
@@ -135,7 +230,7 @@ export const Exception = model(
       requestedValue: Schema.Types.Mixed,
       scope: String,
       reason: String,
-      templateId: String,
+      owner: String,
       status: { type: String, enum: ['Pending', 'Approved', 'Rejected', 'Withdrawn', 'Superseded'], default: 'Pending' },
       raisedBy: String,
       decidedBy: String,
@@ -157,6 +252,7 @@ export const ImportBatch = model(
       actor: String,
       status: { type: String, enum: ['Completed', 'Dry run', 'Rolled back'] },
       summary: { total: Number, loaded: Number, rejected: Number },
+      stats: { durationMs: Number, rowsPerSecond: Number, errorsByCode: Schema.Types.Mixed },
       results: [
         new Schema(
           {
