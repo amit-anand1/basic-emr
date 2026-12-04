@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
+import { AREA_OF_ENTITY, useAccess } from '../access.js';
 import { ENTITY_UI, formatCell } from '../entities.js';
 import RecordForm from './RecordForm.jsx';
 import BulkImport from './BulkImport.jsx';
@@ -14,6 +15,8 @@ const BADGE_COLUMNS = new Set(['approvalStatus', 'status', 'eftStatus']);
  */
 export default function EntityManager({ envId, entity, rowLink, onChange, bulk = false, filter, defaults, hideColumns = [] }) {
   const ui = ENTITY_UI[entity];
+  const { canEdit } = useAccess(envId);
+  const editable = canEdit(AREA_OF_ENTITY[entity]);
   const columns = ui.columns.filter(([k]) => !hideColumns.includes(k));
   const filterQs = filter ? Object.entries(filter).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&') : '';
   const [rows, setRows] = useState([]);
@@ -51,8 +54,9 @@ export default function EntityManager({ envId, entity, rowLink, onChange, bulk =
         <input className="search" placeholder={`Search ${ui.label.toLowerCase()}…`} value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="muted small">{loading ? 'Loading…' : `${rows.length} record(s)`}</span>
         <div className="spacer" />
-        {bulk && <button className="btn" onClick={() => setBulkOpen(true)}>⇪ Bulk import from Excel</button>}
-        <button className="btn primary" onClick={() => setEditing('new')}>+ Add {ui.singular}</button>
+        {!editable && <span className="badge gray">View only for this role</span>}
+        {editable && bulk && <button className="btn" onClick={() => setBulkOpen(true)}>⇪ Bulk import from Excel</button>}
+        {editable && <button className="btn primary" onClick={() => setEditing('new')}>+ Add {ui.singular}</button>}
       </div>
       <ErrorBox error={error} />
       <div className="table-wrap">
@@ -60,7 +64,7 @@ export default function EntityManager({ envId, entity, rowLink, onChange, bulk =
           <thead>
             <tr>
               {columns.map(([k, label]) => <th key={k}>{label}</th>)}
-              <th />
+              {editable && <th />}
             </tr>
           </thead>
           <tbody>
@@ -76,10 +80,12 @@ export default function EntityManager({ envId, entity, rowLink, onChange, bulk =
                         : formatCell(row[k])}
                   </td>
                 ))}
-                <td className="row-actions">
-                  <button className="btn small" onClick={() => setEditing(row)}>Edit</button>
-                  <button className="btn small danger" onClick={() => remove(row)}>Delete</button>
-                </td>
+                {editable && (
+                  <td className="row-actions">
+                    <button className="btn small" onClick={() => setEditing(row)}>Edit</button>
+                    <button className="btn small danger" onClick={() => remove(row)}>Delete</button>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

@@ -51,7 +51,6 @@ emr-app/
 │       ├── server.js             ← starts DB + HTTP server
 │       ├── app.js                ← Express app, mounts all routes, error handling
 │       ├── db.js                 ← MONGO_URI, or embedded MongoDB stored in backend/.mongo-data
-│       ├── roles.js              ← fixed system roles and their permissions
 │       ├── utils.js              ← helpers (errors, date/time checks, CSV escaping)
 │       ├── models/index.js       ← all MongoDB schemas
 │       ├── services/
@@ -113,7 +112,7 @@ Set up the clinic's setup data. Tabs are in two groups, **Practice setup** and *
 2. **Departments**: code + the location it belongs to (e.g. `GBH-WEST` → `WEST`)
 3. **Providers**: ID, name, NPI (**mandatory**), optional specialty (free text), license expiry, locations
 4. **Appointment types**: code, category, duration, allowed locations. If you enter an **exception reason** (the request is non-standard), the type gets an exception with status *Pending approval*. The EMR does not decide what is standard.
-5. **Users**: username, the practice's own job title (stored for reference) and a **system role** (Admin, Clinician, Clinical supervisor, Office manager, Scheduler, Billing user, Front desk) plus optional additional roles. `GET /api/roles` lists the roles and their permissions.
+5. **Users**: username, the practice's own job title (stored for reference) and a **role** from the environment's roles plus optional additional roles. Default roles (Admin, Practice Manager, Administrative Staff, Clerical Staff, Front Desk Coordinator, Supervising Provider, Non-Supervising Provider, Billing Specialist) exist in every environment and are locked; custom roles can be added on the Roles page. `GET /api/environments/:envId/roles` lists them with their access (none, view or edit) per area.
 6. **Settings**: free-form workflow and documentation settings.
 7. **Practice, billing contacts, payer enrollments, bank accounts**: Tax ID and group NPI, Medicare/Medicaid contacts per location, enrollment status, optional transaction type (Claims (EDI), ERA, EFT, Eligibility, Claim status), EFT and remittance preference. Only the last 4 digits of an account number are stored. Nothing is checked beyond integrity; completeness and checksums are Beacon's job.
 
@@ -332,7 +331,7 @@ This is a demo and orchestration test bed. Do not put real patient data in it.
 | Capability | EMR | Beacon |
 |---|---|---|
 | Specialty templates (BH, OBGYN, Orthopedics, Pediatrics, Primary Care) | none; specialty is a label | holds the packs, builds the configuration, raises the exceptions |
-| Role mapping (Front Desk Coordinator → Front desk…) | fixed system roles, stores the job title | maps titles to roles, flags security reviews and conflicts of duty |
+| Role mapping (Front Desk Coordinator → Front desk…) | holds the default and custom roles, enforces them, stores the job title | maps titles to existing roles, flags security reviews and conflicts of duty |
 | Crosswalk (legacy → EMR codes) | exact codes only (`UNKNOWN_REFERENCE`) | proposes, scores and applies the mapping before loading |
 | Data quality (duplicates, addresses, insurance priority) | stores what passes integrity | detects, reports, loads the clean subset |
 | Transaction types per payer enrollment (`transactionType`) | stores the value | checks enrollment completeness per location and provider |
@@ -362,3 +361,12 @@ This is a demo and orchestration test bed. Do not put real patient data in it.
 New optional fields: `payer-enrollments.transactionType` (Claims (EDI) | ERA | EFT | Eligibility | Claim status; import aliases `transaction_type`, `enrollment_type`) and `providers.specialty` (free text; alias `provider_specialty`). Existing files import unchanged.
 
 Run the API checks with `cd backend && npm test` (uses a throwaway in-memory MongoDB, never Atlas).
+
+
+## Roles, acting as, and approval workflow
+
+- **Roles.** Every environment has default roles (locked) and may have custom ones. Each role has *none*, *view* or *edit* access for seven areas: Patients, Schedule, Configuration, Billing and banking, Data imports, Exceptions and workflows, Audit log.
+- **Acting as (no login).** The top bar has a **User** and a **Role** dropdown. The default is the Admin role. Picking a user acts as that user (name and role); the role can still be changed. The role is sent in the `X-Role` header.
+- **Enforcement.** The screens hide pages a role cannot see and hide Add, Edit, Delete and import buttons in view-only areas. The API refuses the write with 403 (`ROLE_FORBIDDEN`). Calls with no `X-Role` header (Beacon, scripts) are not restricted by role.
+- **Workflow.** The Workflows page sets a two-level approval for custom appointment types: level 1 role, then level 2 role. A non-standard appointment type raises an exception that waits at level 1; only someone acting as that role can approve, which moves it to level 2; the last approval approves the type. A rejection at any level ends it. Admin has no override. With no workflow set, an exception is decided in one step as before.
+- API: `GET/POST /environments/:envId/roles`, `PUT/DELETE .../roles/:name` (custom only), `GET .../workflows`, `PUT/DELETE .../workflows/appointmentTypeApproval`.

@@ -7,6 +7,8 @@ import Environments from './pages/Environments.jsx';
 import Overview from './pages/Overview.jsx';
 import Configuration from './pages/Configuration.jsx';
 import Exceptions from './pages/Exceptions.jsx';
+import Roles from './pages/Roles.jsx';
+import Workflows from './pages/Workflows.jsx';
 import DataImport from './pages/DataImport.jsx';
 import Patients from './pages/Patients.jsx';
 import PatientDetail from './pages/PatientDetail.jsx';
@@ -24,6 +26,8 @@ ReactDOM.createRoot(document.getElementById('root')).render(
             <Route index element={<Overview />} />
             <Route path="config" element={<Configuration />} />
             <Route path="config/:section" element={<Configuration />} />
+            <Route path="roles" element={<Roles />} />
+            <Route path="workflows" element={<Workflows />} />
             <Route path="exceptions" element={<Exceptions />} />
             <Route path="import" element={<DataImport />} />
             <Route path="patients" element={<Patients />} />

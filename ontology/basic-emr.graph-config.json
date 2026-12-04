@@ -563,23 +563,14 @@
         },
         {
           "key": "role",
-          "label": "System role",
-          "type": "enum",
-          "enumValues": [
-            "Admin",
-            "Clinician",
-            "Clinical supervisor",
-            "Office manager",
-            "Scheduler",
-            "Billing user",
-            "Front desk"
-          ],
+          "label": "Role (one of the environment's roles)",
+          "type": "string",
           "required": true,
           "indexed": true
         },
         {
           "key": "additionalRoles",
-          "label": "Additional system roles",
+          "label": "Additional roles",
           "type": "json"
         },
         {

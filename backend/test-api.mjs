@@ -24,8 +24,8 @@ const env = (await call('POST', '/environments', { name: 'Test Env', organizatio
 const b = `/environments/${env._id}`;
 check('env created empty (no template types)', (await call('GET', `${b}/appointment-types`)).data.length === 0);
 check('templates endpoint gone', (await call('GET', '/templates')).status === 404);
-const roles = await call('GET', '/roles');
-check('roles catalog', roles.data.roles.length === 7 && roles.data.permissions['chart.cosign']);
+const roles = await call('GET', `${b}/roles`);
+check('8 default roles seeded per environment', roles.data.length === 8 && roles.data.every((x) => x.isDefault) && roles.data[0].name === 'Admin', roles.data.map((x) => x.name));
 
 let r = await call('POST', `${b}/practices`, { practiceId: 'GRP', legalName: 'Group LLC', taxId: '84-1234567', groupNpi: '1234567893' });
 check('practice create', r.status === 201, r.data);
@@ -38,9 +38,9 @@ r = await call('POST', `${b}/providers`, { providerId: 'P1', name: 'Sup', npi: '
 check('provider', r.status === 201, r.data);
 r = await call('POST', `${b}/providers`, { providerId: 'P2', name: 'Sub', npi: '1234567891', supervisingProviderId: 'P1' });
 check('provider with supervisor', r.status === 201 && r.data.supervisingProviderId === 'P1', r.data);
-r = await call('POST', `${b}/users`, { username: 'u1', role: 'Clinician', additionalRoles: 'clinical supervisor;Office manager', jobTitle: 'Supervising Provider', providerId: 'P1' });
-check('user multi-role normalised', r.status === 201 && r.data.additionalRoles.join() === 'Clinical supervisor,Office manager', r.data);
-r = await call('POST', `${b}/users`, { username: 'u2', role: 'Clinician', additionalRoles: 'Wizard' });
+r = await call('POST', `${b}/users`, { username: 'u1', role: 'Non-Supervising Provider', additionalRoles: 'supervising provider;practice manager', jobTitle: 'Supervising Provider', providerId: 'P1' });
+check('user multi-role normalised', r.status === 201 && r.data.additionalRoles.join() === 'Supervising Provider,Practice Manager', r.data);
+r = await call('POST', `${b}/users`, { username: 'u2', role: 'Non-Supervising Provider', additionalRoles: 'Wizard' });
 check('user bad additional role -> INVALID_VALUE', r.status === 422 && r.data.details[0].code === 'INVALID_VALUE', r.data);
 r = await call('POST', `${b}/settings`, { settingId: 'S1', category: 'documentation', name: 'Default note template', value: 'SOAP', locationCode: 'WEST' });
 check('setting', r.status === 201 && r.data.category === 'Documentation', r.data);
@@ -155,9 +155,84 @@ await call('POST', `${b2}/appointment-types`, { code: 'FU30', name: 'Follow-Up',
 await call('POST', `${b2}/patients`, { patientId: '100001', firstName: 'John', middleName: 'A', lastName: 'Smith', dateOfBirth: '1981-02-02', departmentCode: 'HCH-6' });
 r = await call('POST', `${b2}/appointments`, { appointmentId: 'A100001-20261207', patientId: '100001', providerId: 'PRV-6', departmentCode: 'HCH-6', appointmentTypeCode: 'FU30', date: '2026-12-07', time: '09:00', durationMinutes: '30' });
 check('appointment keeps duration and patient keeps middle name', r.status === 201 && r.data.durationMinutes === 30 && (await call('GET', `${b2}/patients`)).data[0].middleName === 'A', r.data);
+
+// ---- roles, acting role enforcement, two-level approval workflow ----
+const asRole = (role) => ({ 'Content-Type': 'application/json', 'X-Actor': 'ui:test', 'X-Role': role });
+async function callAs(role, method, path, body) {
+  const r = await fetch(API + path, { method, headers: asRole(role), body: body ? JSON.stringify(body) : undefined });
+  const t = await r.text();
+  return { status: r.status, data: t ? JSON.parse(t) : null };
+}
+r = await call('GET', `${b2}/roles`);
+check('default roles exist in a new environment', r.data.length === 8 && r.data.some((x) => x.name === 'Clerical Staff'), r.data);
+r = await call('PUT', `${b2}/roles/Admin`, { description: 'x' });
+check('default role is locked', r.status === 409, r.data);
+r = await call('POST', `${b2}/roles`, { name: 'Intake Nurse', description: 'Custom', permissions: { patients: 'edit', schedule: 'view', configuration: 'wizard' } });
+check('custom role with bad access level -> INVALID_VALUE', r.status === 422 && r.data.details[0].code === 'INVALID_VALUE', r.data);
+r = await call('POST', `${b2}/roles`, { name: 'Intake Nurse', description: 'Custom', permissions: { patients: 'edit', schedule: 'view' } });
+check('custom role created (missing areas = none)', r.status === 201 && r.data.permissions.billing === 'none' && !r.data.isDefault, r.data);
+r = await call('POST', `${b2}/roles`, { name: 'intake nurse' });
+check('duplicate role name (any case) -> DUPLICATE_KEY', r.status === 422 && r.data.details[0].code === 'DUPLICATE_KEY', r.data);
+r = await call('POST', `${b2}/users`, { username: 'in1', role: 'Intake Nurse' });
+check('user can hold a custom role', r.status === 201, r.data);
+r = await call('POST', `${b2}/users`, { username: 'in2', role: 'Clinician' });
+check('old system role no longer valid -> INVALID_VALUE', r.status === 422 && r.data.details[0].code === 'INVALID_VALUE', r.data);
+r = await call('DELETE', `${b2}/roles/Intake%20Nurse`);
+check('role held by a user cannot be deleted', r.status === 409, r.data);
+
+r = await callAs('Clerical Staff', 'POST', `${b2}/locations`, { code: 'NOPE', name: 'No' });
+check('Clerical Staff cannot change configuration (403)', r.status === 403 && r.data.details[0].code === 'ROLE_FORBIDDEN', r.data);
+r = await callAs('Clerical Staff', 'POST', `${b2}/patients`, { patientId: '100002', firstName: 'Ann', lastName: 'Lee', dateOfBirth: '1990-01-01', departmentCode: 'HCH-6' });
+check('Clerical Staff can register patients', r.status === 201, r.data);
+r = await callAs('Billing Specialist', 'POST', `${b2}/patients`, { patientId: '100003', firstName: 'Bo', lastName: 'Lee', dateOfBirth: '1990-01-01', departmentCode: 'HCH-6' });
+check('view-only role cannot write (Billing Specialist, patients)', r.status === 403 && r.data.details[0].level === 'view', r.data);
+r = await callAs('Billing Specialist', 'GET', `${b2}/patients`);
+check('view-only role can read', r.status === 200 && r.data.length === 2, r.data);
+r = await callAs('Admin', 'POST', `${b2}/locations`, { code: 'ADMINLOC', name: 'Admin loc' });
+check('Admin can change configuration', r.status === 201, r.data);
+r = await callAs('Wizard', 'POST', `${b2}/locations`, { code: 'W', name: 'W' });
+check('unknown role refused', r.status === 403 && r.data.details[0].code === 'ROLE_UNKNOWN', r.data);
+
+r = await callAs('Admin', 'PUT', `${b2}/workflows/appointmentTypeApproval`, { levels: ['Supervising Provider', 'Supervising Provider'] });
+check('workflow needs two different roles', r.status === 422, r.data);
+r = await callAs('Admin', 'PUT', `${b2}/workflows/appointmentTypeApproval`, { levels: ['Supervising Provider', 'Nobody'] });
+check('workflow role must exist -> UNKNOWN_REFERENCE', r.status === 422 && r.data.details[0].code === 'UNKNOWN_REFERENCE', r.data);
+r = await callAs('Clerical Staff', 'PUT', `${b2}/workflows/appointmentTypeApproval`, { levels: ['Supervising Provider', 'Practice Manager'] });
+check('Clerical Staff cannot edit workflows', r.status === 403, r.data);
+r = await callAs('Admin', 'PUT', `${b2}/workflows/appointmentTypeApproval`, { levels: ['Supervising Provider', 'Practice Manager'] });
+check('workflow set: level 1 Supervising Provider, level 2 Practice Manager', r.status === 200 && r.data.levels.length === 2, r.data);
+await call('POST', `${b2}/appointment-types`, { code: 'FU15', name: 'Follow-Up 15', category: 'FOLLOW_UP', durationMinutes: 15, standardDurationMinutes: 30, exceptionReason: 'client export' });
+let wx = (await call('GET', `${b2}/exceptions?status=Pending`)).data.find((x) => x.entityKey === 'FU15');
+check('exception follows the workflow (level 1, owner = role)', wx.currentLevel === 1 && wx.owner === 'Supervising Provider' && wx.workflow[1].status === 'Waiting', wx);
+r = await callAs('Practice Manager', 'POST', `${b2}/exceptions/${wx._id}/decision`, { decision: 'Approved' });
+check('level 2 role cannot approve level 1 (403)', r.status === 403 && r.data.details[0].code === 'NOT_APPROVER', r.data);
+r = await callAs('Admin', 'POST', `${b2}/exceptions/${wx._id}/decision`, { decision: 'Approved' });
+check('Admin has no override', r.status === 403, r.data);
+r = await callAs('Supervising Provider', 'POST', `${b2}/exceptions/${wx._id}/decision`, { decision: 'Approved', comment: 'ok' });
+check('level 1 approved -> still Pending at level 2', r.status === 200 && r.data.status === 'Pending' && r.data.currentLevel === 2 && r.data.owner === 'Practice Manager', r.data);
+check('appointment type still Pending approval after level 1', (await call('GET', `${b2}/appointment-types/FU15`)).data.approvalStatus === 'Pending approval');
+r = await callAs('Supervising Provider', 'POST', `${b2}/exceptions/${wx._id}/decision`, { decision: 'Approved' });
+check('level 1 role cannot approve level 2', r.status === 403, r.data);
+r = await callAs('Practice Manager', 'POST', `${b2}/exceptions/${wx._id}/decision`, { decision: 'Approved' });
+check('level 2 approved -> Approved', r.status === 200 && r.data.status === 'Approved' && r.data.workflow.every((w) => w.status === 'Approved'), r.data);
+check('appointment type becomes Approved exception', (await call('GET', `${b2}/appointment-types/FU15`)).data.approvalStatus === 'Approved exception');
+await call('POST', `${b2}/appointment-types`, { code: 'OV15', name: 'Visit 15', category: 'OTHER', durationMinutes: 15, standardDurationMinutes: 30, exceptionReason: 'client export' });
+wx = (await call('GET', `${b2}/exceptions?status=Pending`)).data.find((x) => x.entityKey === 'OV15');
+r = await callAs('Supervising Provider', 'POST', `${b2}/exceptions/${wx._id}/decision`, { decision: 'Rejected' });
+check('reject at level 1 closes it; level 2 skipped', r.status === 200 && r.data.status === 'Rejected' && r.data.workflow[1].status === 'Skipped', r.data);
+r = await callAs('Admin', 'DELETE', `${b2}/roles/Supervising%20Provider`);
+check('default role cannot be deleted', r.status === 409, r.data);
+r = await call('DELETE', `${b2}/workflows/appointmentTypeApproval`);
+check('workflow cleared', r.status === 204);
+await call('POST', `${b2}/appointment-types`, { code: 'LAB15', name: 'Lab 15', category: 'OTHER', durationMinutes: 15, standardDurationMinutes: 30, exceptionReason: 'client export' });
+wx = (await call('GET', `${b2}/exceptions?status=Pending`)).data.find((x) => x.entityKey === 'LAB15');
+check('no workflow: single decision as before', wx.currentLevel === 0 && wx.workflow.length === 0, wx);
+r = await call('POST', `${b2}/exceptions/${wx._id}/decision`, { decision: 'Approved' });
+check('no workflow: approved in one step (no role header)', r.status === 200 && r.data.status === 'Approved', r.data);
 await call('DELETE', b2);
 r = await call('DELETE', b);
 check('env delete cascades', r.status === 204 && (await mongoose.connection.db.collection('medications').countDocuments()) === 0);
+check('env delete removes roles and workflows', (await mongoose.connection.db.collection('roles').countDocuments()) === 0 && (await mongoose.connection.db.collection('workflows').countDocuments()) === 0);
 
 server.close();
 await mongoose.disconnect();

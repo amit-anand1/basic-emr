@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import {
-  Environment, Exception, ImportBatch, AuditLog, Webhook, ENV_STATUSES,
+  Environment, Exception, ImportBatch, AuditLog, Webhook, Role, Workflow, ENV_STATUSES,
 } from '../models/index.js';
 import { ENTITIES } from '../services/registry.js';
 import { record } from '../services/audit.js';
+import { ensureRoles } from '../services/roles.js';
 import { ah, actorOf, plain, HttpError } from '../utils.js';
 
 const router = Router();
@@ -32,6 +33,7 @@ router.post('/', ah(async (req, res) => {
     description,
     createdBy: actorOf(req),
   });
+  await ensureRoles(env._id);
   await record({
     environmentId: env._id, actor: actorOf(req), action: 'environment.created',
     entityType: 'environment', entityKey: String(env._id), after: plain(env),
@@ -108,6 +110,8 @@ router.delete('/:envId', loadEnv, ah(async (req, res) => {
     ImportBatch.deleteMany({ environmentId }),
     AuditLog.deleteMany({ environmentId }),
     Webhook.deleteMany({ environmentId }),
+    Role.deleteMany({ environmentId }),
+    Workflow.deleteMany({ environmentId }),
   ]);
   await req.env.deleteOne();
   await record({

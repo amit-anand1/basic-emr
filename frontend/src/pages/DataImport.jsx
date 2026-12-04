@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import Papa from 'papaparse';
 import { api } from '../api.js';
+import { useAccess } from '../access.js';
 import { ErrorBox, PageHeader, StatusBadge } from '../components/ui.jsx';
 import { autoMap, readSheet } from '../importUtils.js';
 
@@ -36,6 +37,7 @@ function guessEntity(fileName) {
  */
 export default function DataImport() {
   const { env } = useOutletContext();
+  const canImport = useAccess(env._id).canEdit('imports');
   const [schema, setSchema] = useState(null);
   const [entity, setEntity] = useState('patients');
   const [file, setFile] = useState(null); // { name, headers, rows }
@@ -162,10 +164,12 @@ export default function DataImport() {
       <section className="card">
         <h3>1. Choose file and record type</h3>
         <div className="row">
-          <label className="btn primary file-btn">
-            Choose CSV or Excel file…
-            <input type="file" accept=".csv,.xlsx,.xls" onChange={onFile} hidden />
-          </label>
+          {canImport ? (
+            <label className="btn primary file-btn">
+              Choose CSV or Excel file…
+              <input type="file" accept=".csv,.xlsx,.xls" onChange={onFile} hidden />
+            </label>
+          ) : <span className="badge gray">This role cannot import data</span>}
           {file && <span><strong>{file.name}</strong> — {file.rows.length} rows, {file.headers.length} columns</span>}
           <div className="spacer" />
           <label className="inline">
@@ -291,7 +295,7 @@ export default function DataImport() {
                   <td className="small">{b.actor}</td>
                   <td className="row-actions">
                     <button className="btn small" onClick={() => view(b)}>View</button>
-                    {b.status === 'Completed' && <button className="btn small danger" onClick={() => rollback(b)}>Roll back</button>}
+                    {canImport && b.status === 'Completed' && <button className="btn small danger" onClick={() => rollback(b)}>Roll back</button>}
                   </td>
                 </tr>
               ))}

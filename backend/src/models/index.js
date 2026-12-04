@@ -7,8 +7,6 @@ const opts = { timestamps: true };
 
 export const ENV_STATUSES = ['Draft', 'Configuring', 'Migrating', 'Validating', 'Ready', 'Live'];
 export const CATEGORIES = ['NEW_PATIENT', 'FOLLOW_UP', 'OTHER'];
-/* Fixed system roles (a legacy EMR does not know the practice's own job titles). */
-export const ROLES = ['Admin', 'Clinician', 'Clinical supervisor', 'Office manager', 'Scheduler', 'Billing user', 'Front desk'];
 export const CONTACT_TYPES = ['Billing', 'Medicare', 'Medicaid', 'Commercial payer', 'Other'];
 export const PAYER_TYPES = ['Medicare', 'Medicaid', 'Commercial', 'Other'];
 export const ENROLLMENT_TRANSACTION_TYPES = ['Claims (EDI)', 'ERA', 'EFT', 'Eligibility', 'Claim status'];
@@ -103,7 +101,7 @@ export const User = configModel(
   'User',
   {
     username: String, fullName: String, email: String, jobTitle: String,
-    role: { type: String, enum: ROLES }, additionalRoles: [String], providerId: String,
+    role: String, additionalRoles: [String], providerId: String,
   },
   'username',
 );
@@ -234,6 +232,9 @@ export const Exception = model(
       scope: String,
       reason: String,
       owner: String,
+      /* Approval workflow: one step per level; currentLevel 0 = no workflow (single decision). */
+      currentLevel: { type: Number, default: 0 },
+      workflow: [{ _id: false, level: Number, role: String, status: String, decidedBy: String, decidedAt: Date, comment: String }],
       status: { type: String, enum: ['Pending', 'Approved', 'Rejected', 'Withdrawn', 'Superseded'], default: 'Pending' },
       raisedBy: String,
       decidedBy: String,
@@ -242,6 +243,34 @@ export const Exception = model(
     },
     opts,
   ),
+);
+
+/* ---------- Roles and workflows (per environment) ---------- */
+export const Role = model(
+  'Role',
+  (() => {
+    const sc = new Schema(
+      {
+        environmentId: envRef, name: { type: String, required: true }, description: String,
+        isDefault: { type: Boolean, default: false }, permissions: Schema.Types.Mixed,
+      },
+      opts,
+    );
+    sc.index({ environmentId: 1, name: 1 }, { unique: true });
+    return sc;
+  })(),
+);
+
+export const Workflow = model(
+  'Workflow',
+  (() => {
+    const sc = new Schema(
+      { environmentId: envRef, key: String, name: String, levels: [{ _id: false, level: Number, role: String }], updatedBy: String },
+      opts,
+    );
+    sc.index({ environmentId: 1, key: 1 }, { unique: true });
+    return sc;
+  })(),
 );
 
 export const ImportBatch = model(

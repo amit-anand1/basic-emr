@@ -29,7 +29,6 @@ const edge = (key, label, inverseLabel, from, to, cardinality, description, o = 
 /* ---------- vocabularies (same values the EMR enforces) ---------- */
 const ENV_STATUSES = ['Draft', 'Configuring', 'Migrating', 'Validating', 'Ready', 'Live'];
 const CATEGORIES = ['NEW_PATIENT', 'FOLLOW_UP', 'OTHER'];
-const ROLES = ['Admin', 'Clinician', 'Clinical supervisor', 'Office manager', 'Scheduler', 'Billing user', 'Front desk'];
 const APPT_STATUSES = ['Scheduled', 'Checked in', 'Completed', 'Cancelled', 'No-show'];
 const APPROVAL_STATUSES = ['Standard', 'Pending approval', 'Approved exception', 'Rejected'];
 const EXCEPTION_STATUSES = ['Pending', 'Approved', 'Rejected', 'Withdrawn', 'Superseded'];
@@ -134,8 +133,8 @@ const nodeTypes = [
       p('fullName', 'Full name'),
       p('email', 'Email'),
       p('jobTitle', 'Job title (practice\'s own)'),
-      en('role', 'System role', ROLES, { required: true, indexed: true }),
-      p('additionalRoles', 'Additional system roles', 'json'),
+      req('role', 'Role (one of the environment\'s roles)'),
+      p('additionalRoles', 'Additional roles', 'json'),
       active,
     ], emb('fullName', 'role')),
 

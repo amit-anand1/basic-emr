@@ -1,4 +1,4 @@
-import { Exception, AppointmentType } from '../models/index.js';
+import { Exception, AppointmentType, Workflow } from '../models/index.js';
 import { record } from './audit.js';
 import { plain } from '../utils.js';
 
@@ -31,6 +31,14 @@ export async function raiseException(env, input, actor) {
   });
   if (entityType === 'appointmentType') {
     await AppointmentType.updateOne({ environmentId: env._id, code: entityKey }, { approvalStatus: 'Pending approval' });
+    // A custom appointment type follows the environment's approval workflow, if one is set.
+    const wf = await Workflow.findOne({ environmentId: env._id, key: 'appointmentTypeApproval' }).lean();
+    if (wf?.levels?.length) {
+      ex.workflow = wf.levels.map((l, i) => ({ level: l.level, role: l.role, status: i === 0 ? 'Pending' : 'Waiting' }));
+      ex.currentLevel = 1;
+      ex.owner = wf.levels[0].role;
+      await ex.save();
+    }
   }
   await record({
     environmentId: env._id, actor, action: 'exception.raised',
@@ -58,10 +66,31 @@ export async function raiseForAppointmentType(env, apptType, actor, body = {}) {
   }, actor);
 }
 
-/** Applies a human decision to a pending exception. */
+/**
+ * Applies a human decision to a pending exception. With a workflow, an approval
+ * at level n moves it to level n+1; the last approval (or any rejection) closes it.
+ */
 export async function decideException(env, ex, decision, comment, actor) {
   const before = plain(ex);
-  Object.assign(ex, { status: decision, decidedBy: actor, decidedAt: new Date(), decisionComment: comment || '' });
+  const now = new Date();
+  if (ex.currentLevel > 0) {
+    const step = ex.workflow[ex.currentLevel - 1];
+    Object.assign(step, { status: decision, decidedBy: actor, decidedAt: now, comment: comment || '' });
+    if (decision === 'Approved' && ex.currentLevel < ex.workflow.length) {
+      ex.currentLevel += 1;
+      const next = ex.workflow[ex.currentLevel - 1];
+      next.status = 'Pending';
+      ex.owner = next.role;
+      await ex.save();
+      await record({
+        environmentId: env._id, actor, action: 'exception.level_approved',
+        entityType: 'exception', entityKey: String(ex._id), before, after: plain(ex),
+      });
+      return ex;
+    }
+    if (decision === 'Rejected') ex.workflow.forEach((w) => { if (w.status === 'Waiting') w.status = 'Skipped'; });
+  }
+  Object.assign(ex, { status: decision, decidedBy: actor, decidedAt: now, decisionComment: comment || '' });
   await ex.save();
   if (ex.entityType === 'appointmentType') {
     await AppointmentType.updateOne(

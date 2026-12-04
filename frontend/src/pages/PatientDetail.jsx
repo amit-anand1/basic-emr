@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
 import { api } from '../api.js';
+import { useAccess } from '../access.js';
 import { ENTITY_UI } from '../entities.js';
 import RecordForm from '../components/RecordForm.jsx';
 import EntityManager from '../components/EntityManager.jsx';
@@ -12,6 +13,7 @@ const CHART_TABS = ['problems', 'allergies', 'medications', 'immunizations', 'la
 export default function PatientDetail() {
   const { env } = useOutletContext();
   const { patientId } = useParams();
+  const access = useAccess(env._id);
   const [patient, setPatient] = useState(null);
   const [appts, setAppts] = useState([]);
   const [modal, setModal] = useState(null); // 'edit' | 'book'
@@ -37,8 +39,9 @@ export default function PatientDetail() {
     <div>
       <Link to={`/env/${env._id}/patients`} className="small">← Patients</Link>
       <PageHeader title={`${patient.firstName} ${patient.lastName}`} subtitle={`Patient ID ${patient.patientId}`}>
-        <button className="btn" onClick={() => setModal('edit')}>Edit</button>
-        <button className="btn primary" onClick={() => setModal('book')}>+ Book appointment</button>
+        {access.canEdit('patients') && <button className="btn" onClick={() => setModal('edit')}>Edit</button>}
+        {access.canEdit('schedule') && <button className="btn primary" onClick={() => setModal('book')}>+ Book appointment</button>}
+        {!access.canEdit('patients') && <span className="badge gray">View only for this role</span>}
       </PageHeader>
       <div className="two-col">
         <section className="card">

@@ -4,7 +4,6 @@
  * that one is the source of truth for integrity checks.)
  */
 export const CATEGORIES = ['NEW_PATIENT', 'FOLLOW_UP', 'OTHER'];
-export const ROLES = ['Admin', 'Clinician', 'Clinical supervisor', 'Office manager', 'Scheduler', 'Billing user', 'Front desk'];
 export const SPECIALTIES = ['Behavioral Health', 'OBGYN', 'Orthopedics', 'Pediatrics', 'Primary Care', 'Internal Medicine'];
 export const SPECIALTY_INFO = {
   'Behavioral Health': 'Therapy and psychiatry visits',
@@ -30,9 +29,10 @@ export const OPTION_LABEL = {
   providers: (r) => `${r.providerId} – ${r.name}`,
   'appointment-types': (r) => `${r.code} – ${r.name} (${r.durationMinutes} min)`,
   patients: (r) => `${r.patientId} – ${r.firstName} ${r.lastName}`,
+  roles: (r) => r.name,
 };
 export const OPTION_VALUE = {
-  practices: 'practiceId', locations: 'code', departments: 'code', providers: 'providerId', 'appointment-types': 'code', patients: 'patientId',
+  practices: 'practiceId', locations: 'code', departments: 'code', providers: 'providerId', 'appointment-types': 'code', patients: 'patientId', roles: 'name',
 };
 
 const active = { name: 'active', label: 'Active', type: 'checkbox', default: true };
@@ -125,9 +125,9 @@ export const ENTITY_UI = {
   },
   users: {
     label: 'Authorized users', singular: 'authorized user', key: 'username',
-    help: 'People authorized to log in. Permissions are set per user through the EMR\'s fixed system roles; the practice\'s own job title is kept for reference.',
+    help: 'People authorized to log in. What each person can do comes from their role (see Roles); the practice\'s own job title is kept for reference.',
     columns: [
-      ['username', 'Username'], ['fullName', 'Full name'], ['jobTitle', 'Job title'], ['role', 'System role'],
+      ['username', 'Username'], ['fullName', 'Full name'], ['jobTitle', 'Job title'], ['role', 'Role'],
       ['additionalRoles', 'Additional roles'], ['providerId', 'Provider'], ['active', 'Active'],
     ],
     fields: [
@@ -135,8 +135,8 @@ export const ENTITY_UI = {
       { name: 'fullName', label: 'Full name' },
       { name: 'email', label: 'Email' },
       { name: 'jobTitle', label: 'Job title (practice\'s own)' },
-      { name: 'role', label: 'System role', type: 'select', options: ROLES, required: true },
-      { name: 'additionalRoles', label: 'Additional system roles', type: 'multiselect', options: ROLES },
+      { name: 'role', label: 'Role', type: 'select', source: 'roles', required: true },
+      { name: 'additionalRoles', label: 'Additional roles', type: 'multiselect', source: 'roles' },
       { name: 'providerId', label: 'Linked provider (clinicians)', type: 'select', source: 'providers' },
       { name: 'active', label: 'Active', type: 'checkbox', default: true },
     ],

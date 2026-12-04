@@ -1,5 +1,7 @@
 import { ENTITIES } from './registry.js';
 import { isValidDate, isValidTime } from '../utils.js';
+import { Role } from '../models/index.js';
+import { ensureRoles } from './roles.js';
 
 /*
  * INTEGRITY GUARDRAILS — deliberately minimal.
@@ -33,7 +35,11 @@ function neededEntities(entity) {
  * refs.appointmentTypes = Map(code -> doc)
  */
 export async function loadRefs(environmentId, entity) {
-  const refs = { keys: {}, locationLookup: new Map(), appointmentTypes: new Map() };
+  const refs = { keys: {}, locationLookup: new Map(), appointmentTypes: new Map(), roleNames: [] };
+  if (entity === 'users') {
+    await ensureRoles(environmentId);
+    refs.roleNames = (await Role.find({ environmentId }).select('name').lean()).map((r) => r.name);
+  }
   const names = neededEntities(entity);
   await Promise.all(
     names.map(async (name) => {
@@ -97,6 +103,14 @@ export function prepare(entity, raw, refs, { mode = 'create', originalKey } = {}
         data[fl.name] = t;
         break;
       }
+      case 'string': {
+        if (fl.roleRef) {
+          const match = refs.roleNames.find((x) => x.toLowerCase() === String(v).toLowerCase());
+          if (!match) err(fl.name, 'INVALID_VALUE', `${fl.label} must be one of: ${refs.roleNames.join(', ')} (got "${v}")`);
+          data[fl.name] = match || String(v);
+        } else data[fl.name] = String(v);
+        break;
+      }
       case 'enum': {
         const match = fl.values.find((x) => x.toLowerCase() === String(v).toLowerCase());
         if (!match) err(fl.name, 'INVALID_VALUE', `${fl.label} must be one of: ${fl.values.join(', ')} (got "${v}")`);
@@ -107,6 +121,13 @@ export function prepare(entity, raw, refs, { mode = 'create', originalKey } = {}
         let list = Array.isArray(v) ? v : String(v).split(/[;,|]/);
         list = list.map((x) => String(x).trim()).filter(Boolean);
         if (fl.ref === 'locations') list = list.map((x) => refs.locationLookup.get(x.toLowerCase()) || x);
+        if (fl.roleRef) {
+          list = list.map((x) => {
+            const match = refs.roleNames.find((y) => y.toLowerCase() === x.toLowerCase());
+            if (!match) err(fl.name, 'INVALID_VALUE', `${fl.label}: "${x}" must be one of: ${refs.roleNames.join(', ')}`);
+            return match || x;
+          });
+        }
         if (fl.values) {
           list = list.map((x) => {
             const match = fl.values.find((y) => y.toLowerCase() === x.toLowerCase());

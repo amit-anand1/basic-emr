@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { api } from '../api.js';
+import { useAccess } from '../access.js';
 import { APPT_STATUSES, ENTITY_UI } from '../entities.js';
 import RecordForm, { useOptions } from '../components/RecordForm.jsx';
 import { ErrorBox, Modal, PageHeader } from '../components/ui.jsx';
@@ -22,6 +23,7 @@ const endTime = (time, minutes) => {
 /** Page 7 — weekly schedule by location/provider; book appointments and change status. */
 export default function Schedule() {
   const { env } = useOutletContext();
+  const canBook = useAccess(env._id).canEdit('schedule');
   const [week, setWeek] = useState(null);
   const [appts, setAppts] = useState([]);
   const [location, setLocation] = useState('');
@@ -66,7 +68,7 @@ export default function Schedule() {
   return (
     <div>
       <PageHeader title="Schedule" subtitle={`Week of ${week}`}>
-        <button className="btn primary" onClick={() => setBooking(days[0])}>+ Book appointment</button>
+        {canBook ? <button className="btn primary" onClick={() => setBooking(days[0])}>+ Book appointment</button> : <span className="badge gray">View only for this role</span>}
       </PageHeader>
       <ErrorBox error={error} />
       <div className="toolbar">
@@ -92,7 +94,7 @@ export default function Schedule() {
               <div className="day-head">
                 <strong>{toDate(d).toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' })}</strong>
                 <span className="muted">{d.slice(5)}</span>
-                <button className="icon-btn" title="Book on this day" onClick={() => setBooking(d)}>+</button>
+                {canBook && <button className="icon-btn" title="Book on this day" onClick={() => setBooking(d)}>+</button>}
               </div>
               {list.length === 0 && <div className="muted small day-empty">—</div>}
               {list.map((a) => (

@@ -72,7 +72,7 @@ for (const u of [
   { username: 'scheduler.west', fullName: 'West Scheduler', role: 'Scheduler' },
   { username: 'scheduler.east', fullName: 'East Scheduler', role: 'Scheduler' },
   { username: 'billing', fullName: 'Billing User', role: 'Billing user' },
-  { username: 'jlee', fullName: 'Jordan Lee', role: 'Clinician', providerId: 'P1001' },
+  { username: 'jlee', fullName: 'Jordan Lee', role: 'Non-Supervising Provider', providerId: 'P1001' },
 ]) await call('POST', `${base}/users`, u);
 
 console.log(`✓ Greenfield configuration loaded. Open http://localhost:5173/env/${env._id}`);

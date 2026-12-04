@@ -4,6 +4,7 @@ import { decideException, raiseException } from '../services/exceptions.js';
 import { deliver } from '../services/audit.js';
 import { ENTITIES } from '../services/registry.js';
 import { ah, actorOf, csvEscape, HttpError } from '../utils.js';
+import { loadRoleByName } from '../services/roles.js';
 
 /* ---------------- Exceptions (mounted at /api/environments/:envId/exceptions) ---------------- */
 export const exceptionsRouter = Router({ mergeParams: true });
@@ -31,6 +32,19 @@ exceptionsRouter.post('/:id/decision', ah(async (req, res) => {
   const ex = await Exception.findOne({ _id: req.params.id, environmentId: req.env._id }).catch(() => null);
   if (!ex) throw new HttpError(404, 'Exception not found');
   if (ex.status !== 'Pending') throw new HttpError(409, `Exception is already ${ex.status}`);
+  const roleName = req.get('X-Role');
+  if (roleName && ex.currentLevel > 0) {
+    // Only the role named for the current level may decide; Admin has no override.
+    const step = ex.workflow[ex.currentLevel - 1];
+    if (roleName !== step.role) {
+      throw new HttpError(403, `Waiting for level ${step.level} approval by ${step.role}; ${roleName} cannot decide this step`, [{ code: 'NOT_APPROVER', level: step.level, role: step.role }]);
+    }
+  } else if (roleName) {
+    const role = await loadRoleByName(req.env._id, roleName);
+    if (role?.permissions?.exceptions !== 'edit') {
+      throw new HttpError(403, `${roleName} cannot decide exceptions`, [{ code: 'ROLE_FORBIDDEN', role: roleName, area: 'exceptions' }]);
+    }
+  }
   res.json(await decideException(req.env, ex, decision, comment, actorOf(req)));
 }));
 

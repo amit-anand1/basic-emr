@@ -2,7 +2,7 @@ import {
   Practice, Location, Department, Provider, AppointmentType, User, Setting,
   BillingContact, PayerEnrollment, BankAccount,
   Patient, Appointment, InsurancePolicy, Problem, Allergy, Medication, Immunization, LabResult, ClinicalNote,
-  CATEGORIES, ROLES, APPT_STATUSES, CONTACT_TYPES, PAYER_TYPES, ENROLLMENT_STATUSES, ENROLLMENT_TRANSACTION_TYPES, EFT_STATUSES,
+  CATEGORIES, APPT_STATUSES, CONTACT_TYPES, PAYER_TYPES, ENROLLMENT_STATUSES, ENROLLMENT_TRANSACTION_TYPES, EFT_STATUSES,
   REMITTANCE_PREFS, ACCOUNT_TYPES, SETTING_CATEGORIES, POLICY_PRIORITIES, PROBLEM_TYPES,
 } from '../models/index.js';
 
@@ -126,8 +126,8 @@ export const ENTITIES = {
       f('fullName', 'Full name', { aliases: ['full_name', 'name'] }),
       f('email', 'Email'),
       f('jobTitle', 'Job title (as the practice calls it)', { aliases: ['job_title', 'title', 'local_title'] }),
-      f('role', 'System role', { required: true, type: 'enum', values: ROLES, aliases: ['system_role', 'primary_role'] }),
-      f('additionalRoles', 'Additional system roles', { type: 'list', values: ROLES, aliases: ['additional_roles', 'extra_roles'] }),
+      f('role', 'Role', { required: true, roleRef: true, aliases: ['system_role', 'primary_role'] }),
+      f('additionalRoles', 'Additional roles', { type: 'list', roleRef: true, aliases: ['additional_roles', 'extra_roles'] }),
       f('providerId', 'Linked provider ID', { ref: 'providers', aliases: ['provider_id', 'linked_provider_id', 'linked_provider'] }),
       active,
     ],

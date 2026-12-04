@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { api } from '../api.js';
+import { api, useActing } from '../api.js';
+import { useAccess } from '../access.js';
 import { ErrorBox, Modal, PageHeader, StatusBadge } from '../components/ui.jsx';
 
 /** Page 4 — configuration that deviates from the template standard, awaiting a human decision. */
 export default function Exceptions() {
   const { env } = useOutletContext();
+  const { role } = useActing();
+  const { canEdit } = useAccess(env._id);
   const [status, setStatus] = useState('Pending');
   const [rows, setRows] = useState([]);
   const [deciding, setDeciding] = useState(null);
@@ -31,10 +34,10 @@ export default function Exceptions() {
       <div className="table-wrap">
         <table>
           <thead>
-            <tr><th>Raised</th><th>Record</th><th>Field</th><th>Standard</th><th>Requested</th><th>Scope</th><th>Reason</th><th>Status</th><th>Decision</th><th /></tr>
+            <tr><th>Raised</th><th>Record</th><th>Field</th><th>Standard</th><th>Requested</th><th>Scope</th><th>Reason / approval</th><th>Status</th><th>Decision</th></tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={10} className="empty">No {status.toLowerCase()} exceptions.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={9} className="empty">No {status.toLowerCase()} exceptions.</td></tr>}
             {rows.map((x) => (
               <tr key={x._id}>
                 <td className="nowrap">{new Date(x.createdAt).toLocaleString()}<div className="muted small">{x.raisedBy}</div></td>
@@ -43,10 +46,27 @@ export default function Exceptions() {
                 <td>{x.standardValue}</td>
                 <td><strong>{x.requestedValue}</strong></td>
                 <td>{x.scope}</td>
-                <td>{x.reason}{x.owner && <div className="muted small">Owner: {x.owner}</div>}</td>
-                <td><StatusBadge value={x.status} /></td>
+                <td>
+                  {x.reason}
+                  {x.currentLevel > 0 ? (
+                    <div className="steps">
+                      {x.workflow.map((w) => (
+                        <div key={w.level} className="step-line">
+                          <span className="muted">L{w.level}</span> <strong>{w.role}</strong> <StatusBadge value={w.status} />
+                          {w.decidedBy && <span className="muted">{w.decidedBy.replace(/^ui:/, '')}</span>}
+                        </div>
+                      ))}
+                    </div>
+                  ) : x.owner && <div className="muted small">Owner: {x.owner}</div>}
+                </td>
+                <td className="nowrap"><StatusBadge value={x.status} />                <div style={{ marginTop: 6 }}>{x.status === 'Pending' && (
+                  x.currentLevel > 0
+                    ? (x.workflow[x.currentLevel - 1].role === role
+                      ? <button className="btn small primary" onClick={() => setDeciding(x)}>Decide level {x.currentLevel}</button>
+                      : <span className="muted small">Waiting for {x.workflow[x.currentLevel - 1].role}</span>)
+                    : (canEdit('exceptions') && <button className="btn small primary" onClick={() => setDeciding(x)}>Decide</button>)
+                )}</div></td>
                 <td className="small">{x.decidedBy && <>{x.decidedBy}<div className="muted">{x.decisionComment}</div></>}</td>
-                <td>{x.status === 'Pending' && <button className="btn small primary" onClick={() => setDeciding(x)}>Decide</button>}</td>
               </tr>
             ))}
           </tbody>
@@ -71,7 +91,7 @@ function Decide({ envId, ex, onClose, onDone }) {
     }
   }
   return (
-    <Modal title={`Decide exception for ${ex.entityKey}`} onClose={onClose}>
+    <Modal title={`Decide exception for ${ex.entityKey}${ex.currentLevel > 0 ? ` (level ${ex.currentLevel})` : ''}`} onClose={onClose}>
       <div className="form">
         <ErrorBox error={error} />
         <p>
