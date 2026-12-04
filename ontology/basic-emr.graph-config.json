@@ -414,6 +414,17 @@
           "description": "Optional free text, e.g. Behavioral Health."
         },
         {
+          "key": "entityType",
+          "label": "Entity type",
+          "type": "string",
+          "description": "Person or Non-person entity (a lab or nurse resource)."
+        },
+        {
+          "key": "taxonomyCode",
+          "label": "Taxonomy code",
+          "type": "string"
+        },
+        {
           "key": "active",
           "label": "Active",
           "type": "boolean",
@@ -618,6 +629,12 @@
           "label": "First name",
           "type": "string",
           "required": true,
+          "indexed": false
+        },
+        {
+          "key": "middleName",
+          "label": "Middle name",
+          "type": "string",
           "indexed": false
         },
         {
@@ -1246,6 +1263,38 @@
         {
           "key": "specialty",
           "label": "Specialty",
+          "type": "string"
+        },
+        {
+          "key": "departmentGroup",
+          "label": "Department group",
+          "type": "string",
+          "description": "Segment of the client, e.g. HCH or PCHP."
+        },
+        {
+          "key": "address",
+          "label": "Address",
+          "type": "string",
+          "indexed": false
+        },
+        {
+          "key": "city",
+          "label": "City",
+          "type": "string"
+        },
+        {
+          "key": "state",
+          "label": "State",
+          "type": "string"
+        },
+        {
+          "key": "zip",
+          "label": "ZIP code",
+          "type": "string"
+        },
+        {
+          "key": "phone",
+          "label": "Phone",
           "type": "string"
         },
         {

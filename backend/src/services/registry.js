@@ -68,6 +68,12 @@ export const ENTITIES = {
       f('name', 'Department name', { required: true, aliases: ['department_name'] }),
       f('locationCode', 'Location code', { required: true, ref: 'locations', aliases: ['location', 'location_code'] }),
       f('specialty', 'Specialty'),
+      f('departmentGroup', 'Department group', { aliases: ['department_group', 'group', 'segment'] }),
+      f('address', 'Address', { aliases: ['street', 'address_line_1'] }),
+      f('city', 'City'),
+      f('state', 'State'),
+      f('zip', 'ZIP code', { aliases: ['zip_code', 'postal_code'] }),
+      f('phone', 'Phone', { aliases: ['phone_number', 'telephone'] }),
       active,
     ],
     dependents: [
@@ -88,6 +94,8 @@ export const ENTITIES = {
       f('practiceId', 'Practice ID', { ref: 'practices', aliases: ['practice_id', 'practice', 'group'] }),
       f('supervisingProviderId', 'Supervising provider ID', { ref: 'providers', aliases: ['supervising_provider', 'supervised_by', 'supervisor'] }),
       f('specialty', 'Specialty', { aliases: ['provider_specialty'] }),
+      f('entityType', 'Entity type', { aliases: ['entity_type'] }),
+      f('taxonomyCode', 'Taxonomy code', { aliases: ['taxonomy', 'provider_taxonomy', 'ansi_code'] }),
       active,
     ],
     dependents: [
@@ -196,6 +204,7 @@ export const ENTITIES = {
     fields: [
       f('patientId', 'Patient ID', { required: true, aliases: ['patient_id', 'mrn', 'id', 'patient'] }),
       f('firstName', 'First name', { required: true, aliases: ['first_name', 'given_name', 'firstname'] }),
+      f('middleName', 'Middle name', { aliases: ['middle_name', 'middle_initial', 'mi'] }),
       f('lastName', 'Last name', { required: true, aliases: ['last_name', 'family_name', 'surname'] }),
       f('dateOfBirth', 'Date of birth', { required: true, type: 'date', aliases: ['date_of_birth', 'dob', 'birth_date'] }),
       f('sex', 'Sex', { aliases: ['gender'] }),
@@ -335,6 +344,7 @@ export const ENTITIES = {
       f('appointmentTypeCode', 'Appointment type code', { required: true, ref: 'appointment-types', aliases: ['appointment_type', 'type', 'visit_type'] }),
       f('date', 'Date', { required: true, type: 'date', aliases: ['appointment_date', 'date'] }),
       f('time', 'Start time (HH:mm)', { required: true, type: 'time', aliases: ['appointment_time', 'start_time', 'time'] }),
+      f('durationMinutes', 'Duration (minutes)', { type: 'int', aliases: ['duration', 'minutes', 'duration_minutes'] }),
       f('status', 'Status', { type: 'enum', values: APPT_STATUSES, default: 'Scheduled' }),
       f('notes', 'Notes'),
     ],

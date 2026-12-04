@@ -5,13 +5,14 @@
  */
 export const CATEGORIES = ['NEW_PATIENT', 'FOLLOW_UP', 'OTHER'];
 export const ROLES = ['Admin', 'Clinician', 'Clinical supervisor', 'Office manager', 'Scheduler', 'Billing user', 'Front desk'];
-export const SPECIALTIES = ['Behavioral Health', 'OBGYN', 'Orthopedics', 'Pediatrics', 'Primary Care'];
+export const SPECIALTIES = ['Behavioral Health', 'OBGYN', 'Orthopedics', 'Pediatrics', 'Primary Care', 'Internal Medicine'];
 export const SPECIALTY_INFO = {
   'Behavioral Health': 'Therapy and psychiatry visits',
   OBGYN: 'Prenatal, gynecology and women\'s health',
   Orthopedics: 'Musculoskeletal care and procedures',
   Pediatrics: 'Well-child and acute care for kids',
   'Primary Care': 'General adult and family medicine',
+  'Internal Medicine': 'Adult medicine and chronic disease care',
 };
 const CONTACT_TYPES = ['Billing', 'Medicare', 'Medicaid', 'Commercial payer', 'Other'];
 const PAYER_TYPES = ['Medicare', 'Medicaid', 'Commercial', 'Other'];
@@ -67,12 +68,18 @@ export const ENTITY_UI = {
   departments: {
     label: 'Departments', singular: 'department', key: 'code',
     help: 'Departments belong to a location. Patients and appointments reference department codes.',
-    columns: [['code', 'Code'], ['name', 'Name'], ['locationCode', 'Location'], ['specialty', 'Specialty'], ['active', 'Active']],
+    columns: [['code', 'Code'], ['name', 'Name'], ['locationCode', 'Location'], ['departmentGroup', 'Group'], ['city', 'City'], ['specialty', 'Specialty'], ['active', 'Active']],
     fields: [
       { name: 'code', label: 'Department code', required: true, placeholder: 'GBH-WEST' },
       { name: 'name', label: 'Department name', required: true },
       { name: 'locationCode', label: 'Location', type: 'select', source: 'locations', required: true },
       { name: 'specialty', label: 'Specialty' },
+      { name: 'departmentGroup', label: 'Department group', placeholder: 'e.g. HCH' },
+      { name: 'address', label: 'Address' },
+      { name: 'city', label: 'City' },
+      { name: 'state', label: 'State' },
+      { name: 'zip', label: 'ZIP code' },
+      { name: 'phone', label: 'Phone' },
       { name: 'active', label: 'Active', type: 'checkbox', default: true },
     ],
   },
@@ -89,6 +96,8 @@ export const ENTITY_UI = {
       { name: 'credentialType', label: 'Credential type', placeholder: 'Clinician' },
       { name: 'specialty', label: 'Specialty', placeholder: 'Behavioral Health' },
       { name: 'npi', label: 'National identifier (NPI)', required: true },
+      { name: 'entityType', label: 'Entity type', placeholder: 'Person' },
+      { name: 'taxonomyCode', label: 'Taxonomy code', placeholder: '207R00000X' },
       { name: 'licenseExpiry', label: 'License expiry', type: 'date' },
       { name: 'locationCodes', label: 'Locations', type: 'multiselect', source: 'locations' },
       { name: 'practiceId', label: 'Practice', type: 'select', source: 'practices' },
@@ -310,6 +319,7 @@ export const ENTITY_UI = {
     fields: [
       { name: 'patientId', label: 'Patient ID', required: true, placeholder: 'PT0001' },
       { name: 'firstName', label: 'First name', required: true },
+      { name: 'middleName', label: 'Middle name' },
       { name: 'lastName', label: 'Last name', required: true },
       { name: 'dateOfBirth', label: 'Date of birth', type: 'date', required: true },
       { name: 'sex', label: 'Sex' },
@@ -337,6 +347,7 @@ export const ENTITY_UI = {
       { name: 'appointmentTypeCode', label: 'Appointment type', type: 'select', source: 'appointment-types', required: true },
       { name: 'date', label: 'Date', type: 'date', required: true },
       { name: 'time', label: 'Start time', type: 'time', required: true },
+      { name: 'durationMinutes', label: 'Duration (minutes)', type: 'number' },
       { name: 'status', label: 'Status', type: 'select', options: APPT_STATUSES, default: 'Scheduled' },
       { name: 'notes', label: 'Notes', type: 'textarea' },
     ],

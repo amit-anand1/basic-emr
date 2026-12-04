@@ -64,7 +64,7 @@ export const Location = configModel(
 
 export const Department = configModel(
   'Department',
-  { code: String, name: String, locationCode: String, specialty: String },
+  { code: String, name: String, locationCode: String, specialty: String, departmentGroup: String, address: String, city: String, state: String, zip: String, phone: String },
   'code',
 );
 
@@ -80,6 +80,8 @@ export const Provider = configModel(
     practiceId: String,
     supervisingProviderId: String,
     specialty: String,
+    entityType: String,
+    taxonomyCode: String,
   },
   'providerId',
 );
@@ -145,6 +147,7 @@ const patientSchema = new Schema(
     importBatchId: batchRef,
     patientId: String,
     firstName: String,
+    middleName: String,
     lastName: String,
     dateOfBirth: String,
     sex: String,

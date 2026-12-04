@@ -143,6 +143,19 @@ r = await call('GET', `${b}/summary`);
 check('summary counts new entities', r.data.counts['clinical-notes'] === 1 && r.data.counts.practices === 1 && !('template' in r.data), r.data);
 r = await call('GET', '/schema');
 check('schema lists 19 entities', r.data.entities.length === 19, r.data.entities.map((e) => e.entity));
+// client-track fields: department group/address, provider entity/taxonomy, patient middle name, appointment duration
+const env2 = (await call('POST', '/environments', { name: 'IM Env', organization: { specialty: 'Internal Medicine' } })).data;
+const b2 = `/environments/${env2._id}`;
+await call('POST', `${b2}/locations`, { code: 'BAYSIDE', name: 'Bayside' });
+r = await call('POST', `${b2}/departments`, { code: 'HCH-6', name: 'HCH_Bayside', locationCode: 'BAYSIDE', departmentGroup: 'HCH', address: '14808 49TH ST N', city: 'CLEARWATER', state: 'FL', zip: '33762-2835', phone: '(727) 453-7866' });
+check('department keeps group and address', r.status === 201 && r.data.departmentGroup === 'HCH' && r.data.city === 'CLEARWATER', r.data);
+r = await call('POST', `${b2}/providers`, { providerId: 'PRV-6', name: 'Lana Fitzgerald', npi: '1386010957', entityType: 'Person', taxonomyCode: '363LF0000X' });
+check('provider keeps entity type and taxonomy', r.status === 201 && r.data.taxonomyCode === '363LF0000X', r.data);
+await call('POST', `${b2}/appointment-types`, { code: 'FU30', name: 'Follow-Up', category: 'FOLLOW_UP', durationMinutes: 30 });
+await call('POST', `${b2}/patients`, { patientId: '100001', firstName: 'John', middleName: 'A', lastName: 'Smith', dateOfBirth: '1981-02-02', departmentCode: 'HCH-6' });
+r = await call('POST', `${b2}/appointments`, { appointmentId: 'A100001-20261207', patientId: '100001', providerId: 'PRV-6', departmentCode: 'HCH-6', appointmentTypeCode: 'FU30', date: '2026-12-07', time: '09:00', durationMinutes: '30' });
+check('appointment keeps duration and patient keeps middle name', r.status === 201 && r.data.durationMinutes === 30 && (await call('GET', `${b2}/patients`)).data[0].middleName === 'A', r.data);
+await call('DELETE', b2);
 r = await call('DELETE', b);
 check('env delete cascades', r.status === 204 && (await mongoose.connection.db.collection('medications').countDocuments()) === 0);
 
